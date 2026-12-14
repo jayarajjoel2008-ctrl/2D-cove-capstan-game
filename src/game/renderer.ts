@@ -4,6 +4,7 @@ import {
   snapCapstanToPlatform,
 } from './editor';
 import { ParticlePool } from './particles';
+import { computePressurePulseMetrics } from './pressureGauge';
 import { findNearbyCapstan } from './simulation';
 import { CapstanState, EddyState, EditorTool, Platform, SimulationState, Vec2 } from './types';
 
@@ -897,11 +898,26 @@ function drawPressureManifold(
   const { x, y } = state.level.manifoldPos;
   const p = state.pressure;
   const isHot = p >= 80;
+  const pulse = computePressurePulseMetrics(p, state.player.venting);
+  const pulsePhase = pulse.active ? 0.5 + 0.5 * Math.sin(t * pulse.frequencyHz * Math.PI * 2) : 0;
   const isHovered =
     hoverWorld !== null && Math.hypot(hoverWorld.x - x, hoverWorld.y - (y - 34)) <= 50;
 
   ctx.save();
   ctx.translate(x, y);
+
+  // Dynamic pulse halo behind the central boiler dial when approaching redline
+  if (pulse.active) {
+    const haloRadius = 21 + pulsePhase * (6 + pulse.intensity * 8);
+    const haloAlpha = (0.16 + pulse.intensity * 0.34) * (0.45 + 0.55 * pulsePhase);
+    ctx.strokeStyle = pulse.isRedline
+      ? `rgba(228, 82, 69, ${haloAlpha.toFixed(3)})`
+      : `rgba(232, 177, 62, ${haloAlpha.toFixed(3)})`;
+    ctx.lineWidth = 2.2 + pulse.intensity * 1.4;
+    ctx.beginPath();
+    ctx.arc(0, -37, haloRadius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   // Cast-iron boiler base
   ctx.fillStyle = '#2A343B';
@@ -926,12 +942,19 @@ function drawPressureManifold(
   ctx.fillRect(-11, -72, 22, 5);
 
   // Diegetic Analog Pressure Dial face on boiler front
+  const dialRadius = pulse.active ? 15 + pulsePhase * (0.5 + pulse.intensity * 1.1) : 15;
   ctx.fillStyle = '#F4EFE4';
   ctx.beginPath();
-  ctx.arc(0, -37, 15, 0, Math.PI * 2);
+  ctx.arc(0, -37, dialRadius, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = isHovered ? '#F7D574' : '#2A2218';
-  ctx.lineWidth = isHovered ? 3 : 2;
+  ctx.strokeStyle = isHovered
+    ? '#F7D574'
+    : pulse.active
+      ? pulse.isRedline
+        ? `rgba(228, 82, 69, ${(0.7 + 0.3 * pulsePhase).toFixed(2)})`
+        : `rgba(232, 138, 62, ${(0.55 + 0.35 * pulsePhase).toFixed(2)})`
+      : '#2A2218';
+  ctx.lineWidth = isHovered ? 3 : pulse.active ? 2.4 + pulsePhase * 0.8 : 2;
   ctx.stroke();
 
   // Redline arc on dial (rightmost 22%)

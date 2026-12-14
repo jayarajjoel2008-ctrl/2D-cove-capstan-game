@@ -40,6 +40,54 @@
   -webkit-text-stroke: 3px rgba(9, 25, 34, 0.85);
 }
 
+@keyframes pressure-gauge-card-pulse {
+  0%,
+  100% {
+    box-shadow: 0 6px 18px rgba(5, 14, 20, 0.45), 0 0 0 0 rgba(228, 82, 69, 0);
+  }
+  50% {
+    box-shadow:
+      0 6px 20px rgba(5, 14, 20, 0.52),
+      0 0 var(--pressure-pulse-spread, 14px) var(--pressure-pulse-glow, rgba(228, 82, 69, 0.35)),
+      inset 0 0 10px var(--pressure-pulse-inset, rgba(228, 82, 69, 0.14));
+  }
+}
+
+@keyframes pressure-dial-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 0 rgba(228, 82, 69, 0));
+  }
+  50% {
+    transform: scale(var(--pressure-pulse-scale, 1.08));
+    filter: drop-shadow(0 0 5px var(--pressure-pulse-glow, rgba(228, 82, 69, 0.55)));
+  }
+}
+
+@keyframes pressure-bar-pulse {
+  0%,
+  100% {
+    opacity: 0.22;
+  }
+  50% {
+    opacity: var(--pressure-bar-glow-alpha, 0.72);
+  }
+}
+
+.pressure-gauge-pulsing {
+  animation: pressure-gauge-card-pulse var(--pressure-pulse-duration, 900ms) ease-in-out infinite;
+}
+
+.pressure-dial-pulsing {
+  animation: pressure-dial-pulse var(--pressure-pulse-duration, 900ms) ease-in-out infinite;
+  transform-origin: center;
+}
+
+.pressure-bar-pulsing {
+  animation: pressure-bar-pulse var(--pressure-pulse-duration, 900ms) ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

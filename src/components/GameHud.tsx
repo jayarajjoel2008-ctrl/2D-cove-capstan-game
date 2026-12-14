@@ -1,4 +1,5 @@
 import React from 'react';
+import { computePressurePulseMetrics } from '../game/pressureGauge';
 import { HudSnapshot } from '../game/types';
 
 interface GameHudProps {
@@ -22,6 +23,29 @@ export const GameHud: React.FC<GameHudProps> = ({
       : hud.pressureBand === 'CAUTION'
         ? '#E8B13E'
         : '#43C98B';
+
+  const pressurePulse = computePressurePulseMetrics(hud.pressure, hud.venting);
+  const pulseRgb = pressurePulse.isRedline ? '228, 82, 69' : '232, 138, 62';
+  const needleRad = (pressurePulse.needleAngleDeg * Math.PI) / 180;
+  const needleX = 12 + Math.cos(needleRad) * 5.2;
+  const needleY = 13 + Math.sin(needleRad) * 5.2;
+
+  const pressureGaugeStyle = {
+    backgroundColor: 'rgba(11, 28, 37, 0.88)',
+    border:
+      hud.pressureBand === 'REDLINE'
+        ? '1px solid rgba(228, 82, 69, 0.85)'
+        : pressurePulse.active
+          ? `1px solid rgba(${pulseRgb}, ${(0.45 + pressurePulse.intensity * 0.4).toFixed(2)})`
+          : '1px solid rgba(217, 155, 43, 0.36)',
+    boxShadow: '0 6px 18px rgba(5, 14, 20, 0.45)',
+    '--pressure-pulse-duration': `${pressurePulse.durationMs}ms`,
+    '--pressure-pulse-scale': `${pressurePulse.iconScale}`,
+    '--pressure-pulse-spread': `${pressurePulse.glowSpreadPx}px`,
+    '--pressure-pulse-glow': `rgba(${pulseRgb}, ${pressurePulse.glowAlpha})`,
+    '--pressure-pulse-inset': `rgba(${pulseRgb}, ${(pressurePulse.glowAlpha * 0.32).toFixed(3)})`,
+    '--pressure-bar-glow-alpha': `${(0.32 + pressurePulse.intensity * 0.56).toFixed(2)}`,
+  } as React.CSSProperties;
 
   const currentLabel =
     hud.currentPhase === 'surge'
@@ -104,44 +128,59 @@ export const GameHud: React.FC<GameHudProps> = ({
 
         {/* Top-Center Cluster: Central Pressure Gauge (Redline Critical Readout) */}
         <div
-          className="px-4 py-2.5 rounded-lg flex flex-col gap-1.5 min-w-[215px] sm:min-w-[255px]"
-          style={{
-            backgroundColor: 'rgba(11, 28, 37, 0.88)',
-            border:
-              hud.pressureBand === 'REDLINE'
-                ? '1px solid rgba(228, 82, 69, 0.85)'
-                : '1px solid rgba(217, 155, 43, 0.36)',
-            boxShadow: '0 6px 18px rgba(5, 14, 20, 0.45)',
-          }}
+          data-testid="hud-pressure-gauge"
+          data-pressure-pulse={
+            pressurePulse.active ? (pressurePulse.isRedline ? 'redline' : 'approaching') : 'idle'
+          }
+          className={`px-4 py-2.5 rounded-lg flex flex-col gap-1.5 min-w-[215px] sm:min-w-[255px] transition-colors ${
+            pressurePulse.active ? 'pressure-gauge-pulsing' : ''
+          }`}
+          style={pressureGaugeStyle}
         >
           <div className="flex items-baseline justify-between gap-3">
             <span className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase text-[#C9D8DE]">
-              <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
-                <circle cx="12" cy="13" r="8.5" fill="#132B38" stroke="#E8B13E" strokeWidth="2" />
+              <svg
+                viewBox="0 0 24 24"
+                className={`w-4 h-4 shrink-0 ${pressurePulse.active ? 'pressure-dial-pulsing' : ''}`}
+                aria-hidden="true"
+              >
+                <circle
+                  cx="12"
+                  cy="13"
+                  r="8.5"
+                  fill="#132B38"
+                  stroke={pressurePulse.isRedline ? '#E45245' : '#E8B13E'}
+                  strokeWidth="2"
+                />
                 <path d="M16.5 8.5 A6 6 0 0 1 18 13" fill="none" stroke="#E45245" strokeWidth="2.4" />
                 <line
                   x1="12"
                   y1="13"
-                  x2="15.5"
-                  y2="9.5"
-                  stroke="#F6F1E7"
+                  x2={needleX.toFixed(2)}
+                  y2={needleY.toFixed(2)}
+                  stroke={pressurePulse.isRedline ? '#FF8B7F' : '#F6F1E7'}
                   strokeWidth="2"
                   strokeLinecap="round"
                 />
+                <circle cx="12" cy="13" r="1.4" fill="#F6F1E7" />
               </svg>
               <span>Pressure</span>
             </span>
 
             <div className="flex items-baseline gap-2">
               <span
-                className="text-[11px] font-mono-tabular font-semibold tracking-wider"
+                className={`text-[11px] font-mono-tabular font-semibold tracking-wider ${
+                  pressurePulse.active ? 'pressure-bar-pulsing' : ''
+                }`}
                 style={{ color: pressureColor }}
                 data-testid="hud-pressure-band"
               >
                 {hud.venting ? 'VENTING' : hud.pressureBand}
               </span>
               <span
-                className="text-xl font-bold font-mono-tabular leading-none"
+                className={`text-xl font-bold font-mono-tabular leading-none ${
+                  pressurePulse.active ? 'pressure-dial-pulsing' : ''
+                }`}
                 style={{ color: pressureColor }}
                 data-testid="hud-pressure-value"
               >
@@ -154,7 +193,9 @@ export const GameHud: React.FC<GameHudProps> = ({
           <div className="relative w-full h-3 rounded-sm overflow-hidden bg-[#17303C] border border-[#2C4B59]">
             {/* Redline danger zone band */}
             <div
-              className="absolute top-0 bottom-0 right-0"
+              className={`absolute top-0 bottom-0 right-0 ${
+                pressurePulse.active ? 'pressure-bar-pulsing' : ''
+              }`}
               style={{
                 width: '18%',
                 backgroundColor: 'rgba(228, 82, 69, 0.28)',
@@ -162,13 +203,23 @@ export const GameHud: React.FC<GameHudProps> = ({
               }}
             />
             <div
-              className="h-full origin-left"
+              className="relative h-full origin-left overflow-hidden"
               style={{
                 width: '100%',
                 transform: `scaleX(${Math.max(0.005, hud.pressure / 100)})`,
                 backgroundColor: pressureColor,
               }}
-            />
+            >
+              {pressurePulse.active && (
+                <div
+                  className="absolute inset-0 pressure-bar-pulsing"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, rgba(255, 255, 255, 0) 45%, rgba(255, 244, 224, 0.55) 100%)',
+                  }}
+                />
+              )}
+            </div>
           </div>
         </div>
 
