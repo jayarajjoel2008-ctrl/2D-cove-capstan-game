@@ -21,9 +21,27 @@
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=IBM+Plex+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
+    <link rel="stylesheet" href="./src/styles.css" />
+    <script defer src="./src/game/levels.js"></script>
+    <script defer src="./src/game/pressureGauge.js"></script>
+    <script defer src="./src/game/audioParams.js"></script>
+    <script defer src="./src/game/audio.js"></script>
+    <script defer src="./src/game/particles.js"></script>
+    <script defer src="./src/game/editor.js"></script>
+    <script defer src="./src/game/simulation.js"></script>
+    <script defer src="./src/game/renderer.js"></script>
+    <script defer src="./src/ui/titleOverlay.js"></script>
+    <script defer src="./src/ui/gameHud.js"></script>
+    <script defer src="./src/ui/levelEditorHud.js"></script>
+    <script defer src="./src/ui/statusModal.js"></script>
+    <script defer src="./src/main.js"></script>
   </head>
-  <body class="bg-[#0d222c] text-[#f4efe6] overflow-hidden select-none">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+  <body>
+    <main class="app-main">
+      <div id="canvas-mount" class="canvas-mount">
+        <canvas id="game-canvas" class="game-canvas" data-testid="game-canvas"></canvas>
+      </div>
+      <div id="overlay-root"></div>
+    </main>
   </body>
 </html>
