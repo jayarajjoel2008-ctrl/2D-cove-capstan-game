@@ -29,6 +29,10 @@
     drawAnchorChains(ctx, state, t);
     drawPressureManifold(ctx, state, t, opts.hoverWorld);
 
+    const capstanSkin =
+      opts.capstanSkin ??
+      (typeof CC.getCapstanSkin === 'function' ? CC.getCapstanSkin('brass') : null);
+
     const nearbyCap = opts.isTitleScreen ? null : CC.findNearbyCapstan(state);
     for (const cap of state.capstans) {
       const isHovered =
@@ -36,7 +40,7 @@
         opts.hoverWorld !== null &&
         Math.hypot(opts.hoverWorld.x - cap.x, opts.hoverWorld.y - (cap.y - 26)) <= 56;
       const isNearby = nearbyCap ? nearbyCap.id === cap.id : false;
-      drawCapstanRig(ctx, state, cap, t, isNearby, isHovered, opts.isTitleScreen);
+      drawCapstanRig(ctx, state, cap, t, isNearby, isHovered, opts.isTitleScreen, capstanSkin);
     }
 
     for (const eddy of state.eddies) {
@@ -872,9 +876,23 @@
     ctx.restore();
   }
 
-  function drawCapstanRig(ctx, state, cap, t, isNearby, isHovered, isTitleScreen) {
+  function drawCapstanRig(ctx, state, cap, t, isNearby, isHovered, isTitleScreen, skin) {
     const { x, y, wraps, maxWraps, locked, blockedByEddy, drumAngle, ratchetPulse } = cap;
     const isBeingCranked = state.player.ratchetingNodeId === cap.id;
+    const pal = skin ? skin.palette : {
+      baseFill: '#2B353C',
+      baseStroke: '#12181C',
+      drumFill: '#584435',
+      drumStroke: '#181E22',
+      sprocketFill: '#D99B2B',
+      sprocketTeeth: '#F2C14E',
+      sprocketStroke: '#1A140B',
+      barFront: '#F2C14E',
+      barBack: '#8C6626',
+      chainColor: '#E2B248',
+      auraRgb: '242, 193, 78',
+    };
+    const toothCount = skin ? skin.toothCount : 6;
 
     ctx.save();
     ctx.translate(x, y);
@@ -882,17 +900,17 @@
     const anyOtherLocked = state.capstans.some((c) => c.id !== cap.id && c.locked);
     if (!isTitleScreen && !locked && !blockedByEddy && (anyOtherLocked || isNearby || isHovered)) {
       const glowAlpha = anyOtherLocked ? 0.24 + Math.sin(t * 5) * 0.08 : 0.18;
-      ctx.fillStyle = `rgba(242, 193, 78, ${glowAlpha.toFixed(2)})`;
+      ctx.fillStyle = `rgba(${pal.auraRgb}, ${glowAlpha.toFixed(2)})`;
       ctx.beginPath();
       ctx.arc(0, -28, 42, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = `rgba(242, 193, 78, ${(glowAlpha * 0.7).toFixed(2)})`;
+      ctx.fillStyle = `rgba(${pal.auraRgb}, ${(glowAlpha * 0.7).toFixed(2)})`;
       ctx.beginPath();
       ctx.arc(0, -28, 28, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    ctx.fillStyle = '#2B353C';
+    ctx.fillStyle = pal.baseFill;
     ctx.beginPath();
     ctx.moveTo(-26, 0);
     ctx.lineTo(-20, -14);
@@ -900,7 +918,7 @@
     ctx.lineTo(26, 0);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#12181C';
+    ctx.strokeStyle = pal.baseStroke;
     ctx.lineWidth = 2;
     ctx.stroke();
 
@@ -909,16 +927,31 @@
     ctx.translate(0, -28);
     ctx.scale(pulseScale, pulseScale);
 
-    ctx.fillStyle = blockedByEddy ? '#3C5866' : locked ? '#2E7D5E' : '#584435';
+    ctx.fillStyle = blockedByEddy ? '#3C5866' : locked ? '#2E7D5E' : pal.drumFill;
     ctx.beginPath();
     ctx.roundRect(-16, -15, 32, 28, 4);
     ctx.fill();
-    ctx.strokeStyle = '#181E22';
+    ctx.strokeStyle = pal.drumStroke;
     ctx.lineWidth = 2;
     ctx.stroke();
 
+    // Rotating toothed sprocket gear collar around lower drum rim
+    const collarTeeth = Math.max(4, Math.round(toothCount / 2));
+    ctx.fillStyle = blockedByEddy ? '#54707E' : locked ? '#3EA878' : pal.sprocketTeeth;
+    ctx.strokeStyle = pal.sprocketStroke;
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < collarTeeth; i++) {
+      const phase = ((drumAngle / Math.PI) + i / collarTeeth) % 1;
+      const norm = phase < 0 ? phase + 1 : phase;
+      const toothX = -17 + norm * 34;
+      if (toothX >= -18 && toothX <= 18) {
+        ctx.fillRect(toothX - 2.2, 8, 4.4, 6);
+        ctx.strokeRect(toothX - 2.2, 8, 4.4, 6);
+      }
+    }
+
     const fullCoils = Math.min(maxWraps, Math.ceil(wraps));
-    ctx.strokeStyle = locked ? '#52E09D' : '#E2B248';
+    ctx.strokeStyle = locked ? '#52E09D' : pal.chainColor;
     ctx.lineWidth = 3.2;
     for (let c = 0; c < fullCoils; c++) {
       const cy = 9 - c * 6;
@@ -928,11 +961,11 @@
       ctx.stroke();
     }
 
-    ctx.fillStyle = blockedByEddy ? '#5D7B8A' : locked ? '#47C98A' : '#D99B2B';
+    ctx.fillStyle = blockedByEddy ? '#5D7B8A' : locked ? '#47C98A' : pal.sprocketFill;
     ctx.beginPath();
     ctx.roundRect(-21, -21, 42, 8, 3);
     ctx.fill();
-    ctx.strokeStyle = '#1A140B';
+    ctx.strokeStyle = pal.sprocketStroke;
     ctx.lineWidth = 1.8;
     ctx.stroke();
 
@@ -940,7 +973,7 @@
       const a = drumAngle + spoke * Math.PI;
       const barX = Math.cos(a) * 28;
       const frontFactor = Math.sin(a);
-      ctx.strokeStyle = frontFactor >= 0 ? '#F2C14E' : '#8C6626';
+      ctx.strokeStyle = frontFactor >= 0 ? pal.barFront : pal.barBack;
       ctx.lineWidth = 4;
       ctx.lineCap = 'round';
       ctx.beginPath();

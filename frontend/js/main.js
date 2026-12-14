@@ -9,18 +9,33 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
+        const validIds = new Set(CC.CAPSTAN_SKINS.map((s) => s.id));
+        const unlockedSkins = Array.isArray(parsed.unlockedSkins)
+          ? Array.from(new Set(['brass', ...parsed.unlockedSkins.filter((id) => validIds.has(id))]))
+          : ['brass'];
+        const selectedSkin =
+          typeof parsed.selectedSkin === 'string' && unlockedSkins.includes(parsed.selectedSkin)
+            ? parsed.selectedSkin
+            : 'brass';
         return {
           highestUnlockedLevel:
             typeof parsed.highestUnlockedLevel === 'number'
               ? Math.max(0, Math.min(CC.LEVELS.length - 1, parsed.highestUnlockedLevel))
               : 0,
           bestTimes: parsed.bestTimes && typeof parsed.bestTimes === 'object' ? parsed.bestTimes : {},
+          unlockedSkins,
+          selectedSkin,
         };
       }
     } catch {
       // Ignore storage read errors
     }
-    return { highestUnlockedLevel: 0, bestTimes: {} };
+    return {
+      highestUnlockedLevel: 0,
+      bestTimes: {},
+      unlockedSkins: ['brass'],
+      selectedSkin: 'brass',
+    };
   }
 
   function saveProgress(progress) {
@@ -88,6 +103,7 @@
     let muted = false;
     let runSnapshot = null;
     let playingCustom = false;
+    let skinMenuOpen = false;
 
     let sim =
       phase === 'editor'
@@ -168,17 +184,31 @@
           activeOverlayPhase = 'title';
           gameHudInstance = null;
           editorHudInstance = null;
-          overlayRoot.replaceChildren(
+          const nodes = [
             CC.createTitleOverlay({
               selectedLevel,
               highestUnlockedLevel: progress.highestUnlockedLevel,
               bestTimes: progress.bestTimes,
               savedCustomName: savedCustomDraft ? savedCustomDraft.name : null,
+              selectedSkin: progress.selectedSkin,
               onSelectLevel: handleSelectLevel,
               onStart: () => startLevel(selectedLevel),
               onOpenEditor: handleOpenEditor,
-            })
-          );
+              onOpenSkins: handleOpenSkins,
+            }),
+          ];
+          if (skinMenuOpen) {
+            nodes.push(
+              CC.createSkinModal({
+                unlockedSkins: progress.unlockedSkins,
+                selectedSkin: progress.selectedSkin,
+                onUnlock: handleUnlockSkin,
+                onSelect: handleSelectSkin,
+                onClose: handleCloseSkins,
+              })
+            );
+          }
+          overlayRoot.replaceChildren(...nodes);
         }
         return;
       }
@@ -321,6 +351,7 @@
     function handleOpenEditor() {
       clearInputs();
       sound.silenceLoops();
+      skinMenuOpen = false;
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
@@ -329,6 +360,45 @@
       savedNotice = false;
       runSnapshot = null;
       phase = 'editor';
+      renderOverlay(true);
+    }
+
+    function handleOpenSkins() {
+      sound.unlock();
+      skinMenuOpen = true;
+      renderOverlay(true);
+    }
+
+    function handleCloseSkins() {
+      skinMenuOpen = false;
+      renderOverlay(true);
+    }
+
+    function handleUnlockSkin(skinId) {
+      sound.unlock();
+      if (!CC.CAPSTAN_SKINS.some((s) => s.id === skinId)) return;
+      const nextUnlocked = progress.unlockedSkins.includes(skinId)
+        ? progress.unlockedSkins
+        : [...progress.unlockedSkins, skinId];
+      progress = {
+        ...progress,
+        unlockedSkins: nextUnlocked,
+        selectedSkin: skinId,
+      };
+      saveProgress(progress);
+      sound.playEvents([{ type: 'pawl_lock', x: CC.WORLD_WIDTH * 0.5, y: CC.WORLD_HEIGHT * 0.5, intensity: 1 }]);
+      renderOverlay(true);
+    }
+
+    function handleSelectSkin(skinId) {
+      sound.unlock();
+      if (!progress.unlockedSkins.includes(skinId)) return;
+      progress = {
+        ...progress,
+        selectedSkin: skinId,
+      };
+      saveProgress(progress);
+      sound.playEvents([{ type: 'ratchet_click', x: CC.WORLD_WIDTH * 0.5, y: CC.WORLD_HEIGHT * 0.5, intensity: 0.7 }]);
       renderOverlay(true);
     }
 
@@ -474,6 +544,13 @@
       }
 
       if (phase === 'title') {
+        if (skinMenuOpen) {
+          if (code === 'Escape') {
+            e.preventDefault();
+            handleCloseSkins();
+          }
+          return;
+        }
         if (code === 'Enter' || code === 'Space') {
           e.preventDefault();
           startLevel(selectedLevel);
@@ -725,12 +802,21 @@
               CC.LEVELS.length - 1,
               Math.max(progress.highestUnlockedLevel, sim.levelIndex + 1)
             );
+            const nextSkins = [...progress.unlockedSkins];
+            if (sim.levelIndex === 0 && !nextSkins.includes('bronze')) {
+              nextSkins.push('bronze');
+            }
+            if (sim.levelIndex === 1 && !nextSkins.includes('iron')) {
+              nextSkins.push('iron');
+            }
             progress = {
               highestUnlockedLevel: nextUnlocked,
               bestTimes: {
                 ...progress.bestTimes,
                 [sim.levelIndex]: nextBest,
               },
+              unlockedSkins: nextSkins,
+              selectedSkin: progress.selectedSkin,
             };
             saveProgress(progress);
           }
@@ -780,6 +866,7 @@
         hoverWorld: pointerHoverWorld,
         isTitleScreen: phase === 'title' || phase === 'editor',
         timeNow: timeSec,
+        capstanSkin: CC.getCapstanSkin(progress.selectedSkin),
         editorOverlay:
           phase === 'editor'
             ? {

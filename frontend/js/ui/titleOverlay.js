@@ -12,9 +12,11 @@
       highestUnlockedLevel,
       bestTimes,
       savedCustomName,
+      selectedSkin,
       onSelectLevel,
       onStart,
       onOpenEditor,
+      onOpenSkins,
     } = props;
 
     const isMoonPreview = selectedLevel === 1;
@@ -141,7 +143,20 @@
     editorBtn.textContent = 'Level Editor';
     editorBtn.addEventListener('click', onOpenEditor);
 
-    ctaRow.append(startBtn, editorBtn);
+    const activeSkin = typeof CC.getCapstanSkin === 'function' ? CC.getCapstanSkin(selectedSkin) : null;
+    const skinsBtn = document.createElement('button');
+    skinsBtn.type = 'button';
+    skinsBtn.dataset.testid = 'open-skins-btn';
+    skinsBtn.className = 'btn-open-skins';
+    const skinDot = document.createElement('span');
+    skinDot.className = 'skin-btn-dot';
+    skinDot.style.backgroundColor = activeSkin ? activeSkin.palette.accent : '#F2C14E';
+    const skinTxt = document.createElement('span');
+    skinTxt.textContent = activeSkin ? `Sprocket: ${activeSkin.name.split(' ')[1]}` : 'Sprocket Skins';
+    skinsBtn.append(skinDot, skinTxt);
+    skinsBtn.addEventListener('click', onOpenSkins);
+
+    ctaRow.append(startBtn, editorBtn, skinsBtn);
     card.appendChild(ctaRow);
 
     topWrap.appendChild(card);
