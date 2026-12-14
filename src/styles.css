@@ -756,12 +756,14 @@ input {
 
 .status-modal-card {
   width: 100%;
-  max-width: 28rem;
+  max-width: 30rem;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
   border-radius: 0.75rem;
-  padding: 1.5rem;
+  padding: 1.35rem;
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1rem;
   text-align: center;
   background-color: #102430;
   box-shadow: 0 22px 48px rgba(4, 12, 18, 0.65);
@@ -813,6 +815,123 @@ input {
   font-size: 1.25rem;
   font-weight: 700;
   margin-top: 0.25rem;
+}
+
+.status-breakdown-panel {
+  border-radius: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  text-align: left;
+  background-color: rgba(13, 32, 43, 0.88);
+  border: 1px solid rgba(155, 194, 206, 0.18);
+}
+
+.status-stat-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.status-stat-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.status-stat-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #b7cfd7;
+}
+
+.status-stat-val-group {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+}
+
+.status-stat-val {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.status-stat-sub {
+  font-size: 11px;
+  color: #8fb1bd;
+}
+
+.status-zone-bar {
+  display: flex;
+  width: 100%;
+  height: 0.45rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background-color: #17303c;
+  border: 1px solid rgba(155, 194, 206, 0.16);
+}
+
+.status-zone-seg {
+  height: 100%;
+  transition: width 240ms ease;
+}
+
+.status-zone-safe {
+  background-color: #43c98b;
+}
+
+.status-zone-caution {
+  background-color: #e8b13e;
+}
+
+.status-zone-redline {
+  background-color: #e45245;
+}
+
+.status-eff-track {
+  width: 100%;
+  height: 0.45rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background-color: #17303c;
+  border: 1px solid rgba(155, 194, 206, 0.16);
+}
+
+.status-eff-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.status-breakdown-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid rgba(155, 194, 206, 0.14);
+}
+
+.status-mini-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.status-mini-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #8fb1bd;
+}
+
+.status-mini-val {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #f6f1e7;
 }
 
 .status-actions {

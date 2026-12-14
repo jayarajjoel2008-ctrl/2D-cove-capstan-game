@@ -738,6 +738,7 @@
             chainsWrapped: sim.chainsWrappedCount,
             bestTime: nextBest,
             isNewBest,
+            stats: CC.deriveRunStats(sim),
           };
 
           clearInputs();

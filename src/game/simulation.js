@@ -112,6 +112,17 @@
       defeatReason: null,
       outcomeBeatTimer: 0,
       pressureWarnCooldown: 0,
+      stats: {
+        redlineDuration: 0,
+        cautionDuration: 0,
+        safeDuration: 0,
+        pressureIntegral: 0,
+        ventDuration: 0,
+        ratchetDuration: 0,
+        totalHaulGained: 0,
+        totalDriftLost: 0,
+        loadTransfers: 0,
+      },
       events: [],
     };
   }
@@ -368,6 +379,14 @@
     }
 
     state.elapsedTime += dt;
+    state.stats.pressureIntegral += state.pressure * dt;
+    if (state.pressure >= 82) {
+      state.stats.redlineDuration += dt;
+    } else if (state.pressure >= 58) {
+      state.stats.cautionDuration += dt;
+    } else {
+      state.stats.safeDuration += dt;
+    }
 
     if (state.tideRemaining !== null) {
       state.tideRemaining = Math.max(0, state.tideRemaining - dt);
@@ -516,6 +535,9 @@
 
     p.ratchetingNodeId = null;
     p.venting = wantsVent && state.pressure > 0.5;
+    if (p.venting) {
+      state.stats.ventDuration += dt;
+    }
 
     let hauledThisFrame = false;
 
@@ -529,6 +551,7 @@
         }
         if (state.pressure > 2) {
           state.pressure = Math.max(0, state.pressure - lvl.loadTransferRelief);
+          state.stats.loadTransfers += 1;
           events.push({
             type: 'load_transfer',
             x: lvl.manifoldPos.x,
@@ -553,6 +576,8 @@
 
         const haulBonus = input.ratchetJustPressed ? 1.5 : 0;
         const haulDelta = activeNearby.haulRate * dt + haulBonus;
+        state.stats.ratchetDuration += dt;
+        state.stats.totalHaulGained += haulDelta;
         state.barge.progress = Math.min(100, state.barge.progress + haulDelta);
         state.barge.haulVelocity = activeNearby.haulRate;
 
@@ -621,7 +646,9 @@
             : lvl.calmDriftRate;
       const ventSlip = p.venting ? lvl.ventSlipRate : 0;
       const totalDrift = baseDrift * holdMult + ventSlip;
+      const prevProgress = state.barge.progress;
       state.barge.progress = Math.max(0, state.barge.progress - totalDrift * dt);
+      state.stats.totalDriftLost += Math.max(0, prevProgress - state.barge.progress);
       state.barge.haulVelocity = -totalDrift;
     }
 
@@ -679,6 +706,31 @@
     }
   }
 
+  function deriveRunStats(state) {
+    const s = state.stats;
+    const elapsed = Math.max(0.001, state.elapsedTime);
+    const totalHaulGained = Number(s.totalHaulGained.toFixed(1));
+    const totalDriftLost = Number(s.totalDriftLost.toFixed(1));
+    const netHaul = Math.max(0, s.totalHaulGained - s.totalDriftLost);
+    const chainTensionEfficiency =
+      s.totalHaulGained > 0.01
+        ? Math.max(0, Math.min(100, Math.round((netHaul / s.totalHaulGained) * 100)))
+        : 0;
+
+    return {
+      peakPressureDuration: Number(s.redlineDuration.toFixed(1)),
+      cautionDuration: Number(s.cautionDuration.toFixed(1)),
+      safeDuration: Number(s.safeDuration.toFixed(1)),
+      avgPressure: Math.round(s.pressureIntegral / elapsed),
+      ventDuration: Number(s.ventDuration.toFixed(1)),
+      ratchetDuration: Number(s.ratchetDuration.toFixed(1)),
+      totalHaulGained,
+      totalDriftLost,
+      loadTransfers: s.loadTransfers,
+      chainTensionEfficiency,
+    };
+  }
+
   function deriveHudSnapshot(state) {
     const pressureInt = Math.round(state.pressure);
     const pressureBand =
@@ -725,4 +777,5 @@
   CC.isNearManifold = isNearManifold;
   CC.stepSimulation = stepSimulation;
   CC.deriveHudSnapshot = deriveHudSnapshot;
+  CC.deriveRunStats = deriveRunStats;
 })();

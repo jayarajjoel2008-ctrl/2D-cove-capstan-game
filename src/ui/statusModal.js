@@ -121,6 +121,143 @@
       }
 
       card.appendChild(metrics);
+
+      if (snapshot.stats) {
+        const st = snapshot.stats;
+        const breakdown = document.createElement('div');
+        breakdown.className = 'status-breakdown-panel';
+        breakdown.dataset.testid = 'postgame-breakdown';
+
+        // 1. Peak Pressure Duration + Zone Distribution Bar
+        const pressureRow = document.createElement('div');
+        pressureRow.className = 'status-stat-block';
+
+        const pressureTop = document.createElement('div');
+        pressureTop.className = 'status-stat-top';
+
+        const pressureLbl = document.createElement('span');
+        pressureLbl.className = 'status-stat-label';
+        pressureLbl.textContent = 'Peak Pressure Duration';
+
+        const pressureRight = document.createElement('span');
+        pressureRight.className = 'status-stat-val-group font-mono-tabular';
+
+        const peakDurVal = document.createElement('span');
+        peakDurVal.className = 'status-stat-val';
+        peakDurVal.dataset.testid = 'stat-peak-pressure-duration';
+        peakDurVal.style.color = st.peakPressureDuration > 0 ? '#E45245' : '#43C98B';
+        peakDurVal.textContent = `${st.peakPressureDuration.toFixed(1)}s`;
+
+        const pressureSub = document.createElement('span');
+        pressureSub.className = 'status-stat-sub';
+        pressureSub.textContent = `Avg ${st.avgPressure}% · Vent ${st.ventDuration.toFixed(1)}s`;
+
+        pressureRight.append(peakDurVal, pressureSub);
+        pressureTop.append(pressureLbl, pressureRight);
+
+        const totalZoneTime = Math.max(
+          0.001,
+          st.safeDuration + st.cautionDuration + st.peakPressureDuration
+        );
+        const safePct = (st.safeDuration / totalZoneTime) * 100;
+        const cautionPct = (st.cautionDuration / totalZoneTime) * 100;
+        const redlinePct = (st.peakPressureDuration / totalZoneTime) * 100;
+
+        const zoneBar = document.createElement('div');
+        zoneBar.className = 'status-zone-bar';
+        zoneBar.setAttribute(
+          'aria-label',
+          `Pressure zones: Safe ${st.safeDuration.toFixed(1)}s, Caution ${st.cautionDuration.toFixed(1)}s, Redline ${st.peakPressureDuration.toFixed(1)}s`
+        );
+
+        const safeSeg = document.createElement('div');
+        safeSeg.className = 'status-zone-seg status-zone-safe';
+        safeSeg.style.width = `${safePct.toFixed(1)}%`;
+
+        const cautionSeg = document.createElement('div');
+        cautionSeg.className = 'status-zone-seg status-zone-caution';
+        cautionSeg.style.width = `${cautionPct.toFixed(1)}%`;
+
+        const redlineSeg = document.createElement('div');
+        redlineSeg.className = 'status-zone-seg status-zone-redline';
+        redlineSeg.style.width = `${redlinePct.toFixed(1)}%`;
+
+        zoneBar.append(safeSeg, cautionSeg, redlineSeg);
+        pressureRow.append(pressureTop, zoneBar);
+
+        // 2. Chain Tension Efficiency
+        const effRow = document.createElement('div');
+        effRow.className = 'status-stat-block';
+
+        const effTop = document.createElement('div');
+        effTop.className = 'status-stat-top';
+
+        const effLbl = document.createElement('span');
+        effLbl.className = 'status-stat-label';
+        effLbl.textContent = 'Chain Tension Efficiency';
+
+        const effRight = document.createElement('span');
+        effRight.className = 'status-stat-val-group font-mono-tabular';
+
+        const effColor =
+          st.chainTensionEfficiency >= 80
+            ? '#43C98B'
+            : st.chainTensionEfficiency >= 55
+              ? '#E8B13E'
+              : '#E45245';
+
+        const effVal = document.createElement('span');
+        effVal.className = 'status-stat-val';
+        effVal.dataset.testid = 'stat-chain-efficiency';
+        effVal.style.color = effColor;
+        effVal.textContent = `${st.chainTensionEfficiency}%`;
+
+        const effSub = document.createElement('span');
+        effSub.className = 'status-stat-sub';
+        effSub.textContent = `+${st.totalHaulGained.toFixed(0)}% haul · -${st.totalDriftLost.toFixed(0)}% slip`;
+
+        effRight.append(effVal, effSub);
+        effTop.append(effLbl, effRight);
+
+        const effTrack = document.createElement('div');
+        effTrack.className = 'status-eff-track';
+        const effFill = document.createElement('div');
+        effFill.className = 'status-eff-fill';
+        effFill.style.width = `${st.chainTensionEfficiency}%`;
+        effFill.style.backgroundColor = effColor;
+        effTrack.appendChild(effFill);
+
+        effRow.append(effTop, effTrack);
+
+        // 3. Compact Operational Telemetry Grid
+        const miniGrid = document.createElement('div');
+        miniGrid.className = 'status-breakdown-mini-grid';
+
+        const miniItems = [
+          { label: 'Chains Locked', value: `${snapshot.chainsWrapped}` },
+          { label: 'Load Transfers', value: `${st.loadTransfers}` },
+          { label: 'Active Crank', value: `${st.ratchetDuration.toFixed(1)}s` },
+        ];
+
+        for (const item of miniItems) {
+          const cell = document.createElement('div');
+          cell.className = 'status-mini-cell';
+
+          const lbl = document.createElement('span');
+          lbl.className = 'status-mini-label';
+          lbl.textContent = item.label;
+
+          const val = document.createElement('span');
+          val.className = 'status-mini-val font-mono-tabular';
+          val.textContent = item.value;
+
+          cell.append(lbl, val);
+          miniGrid.appendChild(cell);
+        }
+
+        breakdown.append(pressureRow, effRow, miniGrid);
+        card.appendChild(breakdown);
+      }
     }
 
     const actions = document.createElement('div');
