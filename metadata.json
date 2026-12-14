@@ -1,0 +1,6 @@
+{
+  "name": "Cove Capstan",
+  "description": "Operate tidepool-eddy capstan rigs across sheltered cove ledges to ratchet anchor chains and haul heavy barges against shifting currents without redlining the central pressure gauge.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
