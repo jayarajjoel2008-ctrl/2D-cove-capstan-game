@@ -805,6 +805,24 @@
     ctx.fillStyle = state.player.venting ? '#49E39E' : '#D99B2B';
     ctx.fillRect(-11, -72, 22, 5);
 
+    if (state.player.venting && p > 1) {
+      const pr = Math.max(0.1, Math.min(1, p / 100));
+      const flicker = 0.86 + 0.14 * Math.sin(t * 48);
+      const coneH = (26 + pr * 46) * flicker;
+      const coneW = 8 + pr * 13;
+      const grad = ctx.createLinearGradient(0, -72, 0, -72 - coneH);
+      grad.addColorStop(0, pr >= 0.78 ? 'rgba(255, 245, 224, 0.92)' : 'rgba(240, 251, 255, 0.85)');
+      grad.addColorStop(1, 'rgba(220, 244, 250, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(-5, -72);
+      ctx.lineTo(-coneW, -72 - coneH);
+      ctx.lineTo(coneW, -72 - coneH);
+      ctx.lineTo(5, -72);
+      ctx.closePath();
+      ctx.fill();
+    }
+
     const dialRadius = pulse.active ? 15 + pulsePhase * (0.5 + pulse.intensity * 1.1) : 15;
     ctx.fillStyle = '#F4EFE4';
     ctx.beginPath();

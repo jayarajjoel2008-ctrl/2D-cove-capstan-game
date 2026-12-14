@@ -50,6 +50,8 @@
       this.beds.foamGain.gain.setTargetAtTime(0, now, 0.05);
       this.beds.steamGain.gain.setTargetAtTime(0, now, 0.04);
       this.beds.whistleGain.gain.setTargetAtTime(0, now, 0.04);
+      this.beds.steamReverbSend.gain.setTargetAtTime(0, now, 0.04);
+      this.beds.reverbReturnGain.gain.setTargetAtTime(0, now, 0.05);
       this.wasVenting = false;
     }
 
@@ -106,6 +108,9 @@
       this.beds.steamGain.gain.setTargetAtTime(steam.hissGain, now, 0.05);
       this.beds.whistleOsc.frequency.setTargetAtTime(steam.whistleFreqHz, now, 0.08);
       this.beds.whistleGain.gain.setTargetAtTime(steam.whistleGain, now, 0.06);
+      this.beds.steamReverbSend.gain.setTargetAtTime(steam.reverbSendGain, now, 0.08);
+      this.beds.reverbToneFilter.frequency.setTargetAtTime(steam.reverbFilterHz, now, 0.08);
+      this.beds.reverbReturnGain.gain.setTargetAtTime(activePlay ? 0.85 : 0, now, 0.05);
     }
 
     playEvents(events, state) {
@@ -142,9 +147,16 @@
             this._playValveClink(pressureRatio);
             this._playTone(420, 630, 0.15, 'sine', 0.1, 0.03);
             break;
-          case 'vent_start':
-            this._playSteamBurst(0.14, 2900 + pressureRatio * 1200, 1800, 0.055);
+        case 'vent_start': {
+            const intensity = Math.max(0.2, Math.min(1, ev.intensity ?? 0.7));
+            this._playSteamBurst(
+              0.16 + intensity * 0.14,
+              2700 + intensity * 1450,
+              1550 - intensity * 350,
+              0.055 + intensity * 0.045
+            );
             break;
+          }
           case 'current_telegraph':
             this._playOceanWaveSwell(0.75, 220, 760, 0.12);
             this._playTone(196, 194, 0.45, 'sine', 0.09, 0.05);
@@ -278,6 +290,32 @@
       whistleOsc.connect(whistleGain);
       whistleGain.connect(this.compressor);
 
+      // Coastal cove cliffside acoustic reverberation bus (Convolver + warm stone damping)
+      const reverbConvolver = ctx.createConvolver();
+      reverbConvolver.buffer = this._createCoveReverbBuffer(ctx, 1.7, 2.7);
+
+      const reverbToneFilter = ctx.createBiquadFilter();
+      reverbToneFilter.type = 'lowpass';
+      reverbToneFilter.frequency.setValueAtTime(2600, ctx.currentTime);
+      reverbToneFilter.Q.setValueAtTime(0.65, ctx.currentTime);
+
+      const reverbReturnGain = ctx.createGain();
+      reverbReturnGain.gain.setValueAtTime(0.85, ctx.currentTime);
+
+      reverbConvolver.connect(reverbToneFilter);
+      reverbToneFilter.connect(reverbReturnGain);
+      reverbReturnGain.connect(this.compressor);
+
+      const steamReverbSend = ctx.createGain();
+      steamReverbSend.gain.setValueAtTime(0, ctx.currentTime);
+      steamGain.connect(steamReverbSend);
+      whistleGain.connect(steamReverbSend);
+      steamReverbSend.connect(reverbConvolver);
+
+      const burstReverbSend = ctx.createGain();
+      burstReverbSend.gain.setValueAtTime(0.42, ctx.currentTime);
+      burstReverbSend.connect(reverbConvolver);
+
       surfSrc.start();
       foamSrc.start();
       steamSrc.start();
@@ -298,6 +336,11 @@
         steamGain,
         whistleOsc,
         whistleGain,
+        reverbConvolver,
+        reverbToneFilter,
+        reverbReturnGain,
+        steamReverbSend,
+        burstReverbSend,
       };
     }
 
@@ -348,6 +391,9 @@
       src.connect(filter);
       filter.connect(gain);
       gain.connect(this.compressor);
+      if (this.beds && this.beds.burstReverbSend) {
+        gain.connect(this.beds.burstReverbSend);
+      }
 
       const offset = Math.random() * 1.2;
       src.start(now, offset, duration + 0.03);
@@ -457,6 +503,39 @@
         data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
         b6 = white * 0.115926;
       }
+      return buffer;
+    }
+
+    _createCoveReverbBuffer(ctx, durationSeconds, decay) {
+      const sampleRate = ctx.sampleRate;
+      const length = Math.max(1, Math.floor(sampleRate * durationSeconds));
+      const buffer = ctx.createBuffer(2, length, sampleRate);
+      const left = buffer.getChannelData(0);
+      const right = buffer.getChannelData(1);
+
+      // Early basalt cliff & harbor wall slapback reflections
+      const taps = [
+        { time: 0.024, l: 0.36, r: 0.22 },
+        { time: 0.053, l: 0.24, r: 0.34 },
+        { time: 0.089, l: 0.21, r: 0.18 },
+        { time: 0.134, l: 0.14, r: 0.19 },
+      ];
+      for (const tap of taps) {
+        const idx = Math.floor(tap.time * sampleRate);
+        if (idx < length) {
+          left[idx] += tap.l;
+          right[idx] += tap.r;
+        }
+      }
+
+      // Smooth exponential-decay diffused coastal tail
+      for (let i = 0; i < length; i++) {
+        const progress = i / length;
+        const env = Math.pow(1 - progress, decay) * Math.min(1, i / (sampleRate * 0.015));
+        left[i] += (Math.random() * 2 - 1) * env * 0.28;
+        right[i] += (Math.random() * 2 - 1) * env * 0.28;
+      }
+
       return buffer;
     }
   }

@@ -697,6 +697,14 @@
 
         CC.stepSimulation(sim, input, dt);
         particles.emitForEvents(sim.events);
+        if (sim.player.venting && sim.outcome === 'none') {
+          particles.emitVentGeyser(
+            sim.level.manifoldPos.x,
+            sim.level.manifoldPos.y - 72,
+            sim.pressure / 100,
+            dt
+          );
+        }
         particles.update(dt);
         sound.playEvents(sim.events, sim);
         sound.updateContinuous(sim, sim.outcome === 'none');

@@ -112,6 +112,7 @@
       defeatReason: null,
       outcomeBeatTimer: 0,
       pressureWarnCooldown: 0,
+      ventBurstCooldown: 0,
       stats: {
         redlineDuration: 0,
         cautionDuration: 0,
@@ -359,6 +360,7 @@
     state.player.hurtFlashTimer = Math.max(0, state.player.hurtFlashTimer - dt);
     state.player.invulnTimer = Math.max(0, state.player.invulnTimer - dt);
     state.pressureWarnCooldown = Math.max(0, state.pressureWarnCooldown - dt);
+    state.ventBurstCooldown = Math.max(0, state.ventBurstCooldown - dt);
 
     for (const cap of state.capstans) {
       cap.ratchetPulse = Math.max(0, cap.ratchetPulse - dt * 4.5);
@@ -624,14 +626,15 @@
     if (!hauledThisFrame) {
       const decayRate = p.venting ? lvl.pressureVentDecay : lvl.pressureNaturalDecay;
       state.pressure = Math.max(0, state.pressure - decayRate * dt);
-      if (p.venting && state.pressure > 1 && state.pressureWarnCooldown <= 0) {
+      if (p.venting && state.pressure > 1 && state.ventBurstCooldown <= 0) {
+        const pressureRatio = Math.max(0.2, Math.min(1, state.pressure / 100));
         events.push({
           type: 'vent_start',
           x: lvl.manifoldPos.x,
-          y: lvl.manifoldPos.y - 44,
-          intensity: 0.7,
+          y: lvl.manifoldPos.y - 72,
+          intensity: pressureRatio,
         });
-        state.pressureWarnCooldown = 0.28;
+        state.ventBurstCooldown = 0.22 - pressureRatio * 0.08;
       }
     }
 

@@ -1,7 +1,7 @@
 (() => {
   const CC = (window.CoveCapstan = window.CoveCapstan || {});
 
-  const MAX_PARTICLES = 192;
+  const MAX_PARTICLES = 384;
 
   class ParticlePool {
     constructor() {
@@ -18,6 +18,8 @@
         size: 3,
         color: '#f2c14e',
         gravity: 300,
+        drag: 0,
+        growRate: 0,
       }));
     }
 
@@ -27,7 +29,7 @@
       }
     }
 
-    spawn(kind, x, y, vx, vy, maxLife, size, color, gravity) {
+    spawn(kind, x, y, vx, vy, maxLife, size, color, gravity, drag = 0, growRate = 0) {
       const p = this.pool[this.cursor];
       this.cursor = (this.cursor + 1) % MAX_PARTICLES;
       p.active = true;
@@ -41,6 +43,68 @@
       p.size = size;
       p.color = color;
       p.gravity = gravity;
+      p.drag = drag;
+      p.growRate = growRate;
+    }
+
+    /**
+     * Emits a continuous, pressure-reactive pressurized steam geyser plume
+     * from the central manifold chimney nozzle while venting.
+     */
+    emitVentGeyser(x, y, pressureRatio, dt) {
+      const pr = Math.max(0, Math.min(1, pressureRatio));
+      if (pr <= 0.01) return;
+
+      // Scale particle emission density smoothly with boiler pressure and frame delta
+      const frameScale = Math.min(2.2, Math.max(0.5, dt * 60));
+      const baseRate = (1.6 + pr * 5.4) * frameScale;
+      const count = Math.floor(baseRate) + (Math.random() < baseRate % 1 ? 1 : 0);
+
+      for (let i = 0; i < count; i++) {
+        const isCoreJet = Math.random() < 0.36 + pr * 0.24;
+        const spreadAngle = (Math.random() - 0.5) * (0.28 + pr * 0.34);
+        const jetSpeed = (180 + pr * 330) * (0.72 + Math.random() * 0.52);
+        const vx = Math.sin(spreadAngle) * jetSpeed;
+        const vy = -Math.cos(spreadAngle) * jetSpeed;
+
+        if (isCoreJet) {
+          const coreColor =
+            pr >= 0.78
+              ? 'rgba(255, 244, 224, 0.92)'
+              : 'rgba(246, 252, 255, 0.88)';
+          this.spawn(
+            'steam_core',
+            x + (Math.random() - 0.5) * 6,
+            y + (Math.random() - 0.5) * 4,
+            vx * 0.78,
+            vy * 1.15,
+            0.22 + pr * 0.18 + Math.random() * 0.1,
+            3.2 + pr * 3.4 + Math.random() * 1.8,
+            coreColor,
+            -95 - pr * 70,
+            2.8,
+            10 + pr * 8
+          );
+        } else {
+          const billowColor =
+            pr >= 0.82 && Math.random() < 0.35
+              ? 'rgba(248, 226, 214, 0.72)'
+              : 'rgba(224, 243, 250, 0.74)';
+          this.spawn(
+            'steam',
+            x + (Math.random() - 0.5) * 10,
+            y - Math.random() * 6,
+            vx * 1.08 + (Math.random() - 0.5) * 35,
+            vy * 0.82,
+            0.52 + pr * 0.42 + Math.random() * 0.22,
+            5.5 + pr * 6.5 + Math.random() * 3.0,
+            billowColor,
+            -65 - pr * 55,
+            2.4,
+            14 + pr * 14
+          );
+        }
+      }
     }
 
     emitForEvents(events) {
@@ -60,11 +124,38 @@
             this._burst('spark', ev.x, ev.y, 10, 160, -120, 0.44, 3.0, '#f7d574', 410);
             break;
           case 'load_transfer':
-            this._burst('steam', ev.x, ev.y, 16, 110, -145, 0.72, 9.5, 'rgba(235, 246, 248, 0.75)', -40);
+            this._burst('steam', ev.x, ev.y, 20, 135, -185, 0.76, 9.5, 'rgba(235, 246, 248, 0.78)', -60);
             break;
-          case 'vent_start':
-            this._burst('steam', ev.x, ev.y, 8, 85, -130, 0.62, 8.5, 'rgba(232, 244, 248, 0.68)', -55);
+          case 'vent_start': {
+            const intensity = Math.max(0.15, Math.min(1, ev.intensity ?? 0.65));
+            const burstCount = 12 + Math.round(intensity * 18);
+            const burstSpeed = 120 + intensity * 165;
+            this._burst(
+              'steam',
+              ev.x,
+              ev.y,
+              burstCount,
+              burstSpeed,
+              -220 - intensity * 160,
+              0.55 + intensity * 0.35,
+              7.5 + intensity * 4.5,
+              'rgba(236, 248, 252, 0.76)',
+              -75
+            );
+            this._burst(
+              'steam_core',
+              ev.x,
+              ev.y,
+              6 + Math.round(intensity * 10),
+              burstSpeed * 0.85,
+              -280 - intensity * 180,
+              0.26 + intensity * 0.14,
+              4.2 + intensity * 2.5,
+              'rgba(255, 252, 244, 0.9)',
+              -110
+            );
             break;
+          }
           case 'eddy_hit':
             this._burst('eddy', ev.x, ev.y, 20, 220, -150, 0.55, 4.5, '#7de1f2', 320);
             break;
@@ -73,26 +164,30 @@
             this._burst('confetti', ev.x, ev.y - 20, 14, 200, -220, 1.0, 4.6, '#39c687', 260);
             break;
           case 'defeat':
-            this._burst('steam', ev.x, ev.y, 24, 230, -180, 0.9, 10, 'rgba(220, 82, 66, 0.8)', 110);
+            this._burst('steam', ev.x, ev.y, 30, 250, -200, 0.95, 11, 'rgba(220, 82, 66, 0.84)', 95);
             break;
         }
       }
     }
 
     _burst(kind, x, y, count, spreadSpeed, upBias, baseLife, baseSize, color, gravity) {
+      const isSteamLike = kind === 'steam' || kind === 'steam_core';
       for (let i = 0; i < count; i++) {
-        const angle = (Math.random() - 0.5) * Math.PI * 1.4 - Math.PI * 0.5;
+        const coneSpan = isSteamLike ? Math.PI * 0.55 : Math.PI * 1.4;
+        const angle = (Math.random() - 0.5) * coneSpan - Math.PI * 0.5;
         const speed = spreadSpeed * (0.45 + Math.random() * 0.75);
         this.spawn(
           kind,
-          x + (Math.random() - 0.5) * 14,
-          y + (Math.random() - 0.5) * 10,
+          x + (Math.random() - 0.5) * (isSteamLike ? 10 : 14),
+          y + (Math.random() - 0.5) * (isSteamLike ? 6 : 10),
           Math.cos(angle) * speed,
           Math.sin(angle) * speed + upBias * 0.35,
           baseLife * (0.75 + Math.random() * 0.45),
           baseSize * (0.7 + Math.random() * 0.55),
           color,
-          gravity
+          gravity,
+          isSteamLike ? 2.2 : 0,
+          kind === 'steam' ? 10 : kind === 'steam_core' ? 6 : 0
         );
       }
     }
@@ -107,11 +202,17 @@
           continue;
         }
         p.vy += p.gravity * dt;
+        if (p.drag > 0) {
+          const damp = Math.max(0, 1 - dt * p.drag);
+          p.vx *= damp;
+          if (p.kind === 'steam') {
+            p.vy *= Math.max(0, 1 - dt * 1.35);
+          }
+        }
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        if (p.kind === 'steam') {
-          p.vx *= Math.max(0, 1 - dt * 2.2);
-          p.size += dt * 7;
+        if (p.growRate > 0) {
+          p.size += dt * p.growRate;
         }
       }
     }
@@ -121,17 +222,24 @@
       for (let i = 0; i < MAX_PARTICLES; i++) {
         const p = this.pool[i];
         if (!p.active) continue;
-        const alpha = Math.max(0, Math.min(1, p.life / p.maxLife));
-        ctx.globalAlpha = alpha;
+        const lifeRatio = Math.max(0, Math.min(1, p.life / p.maxLife));
         ctx.fillStyle = p.color;
 
         if (p.kind === 'steam') {
+          ctx.globalAlpha = lifeRatio * 0.82;
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
           ctx.fill();
+        } else if (p.kind === 'steam_core') {
+          ctx.globalAlpha = lifeRatio * 0.92;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, p.size * 0.72, p.size * 1.35, 0, 0, Math.PI * 2);
+          ctx.fill();
         } else if (p.kind === 'spark' || p.kind === 'confetti') {
+          ctx.globalAlpha = lifeRatio;
           ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size * 1.3);
         } else {
+          ctx.globalAlpha = lifeRatio;
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
           ctx.fill();

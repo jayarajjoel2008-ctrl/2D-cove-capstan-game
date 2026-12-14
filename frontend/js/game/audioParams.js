@@ -32,6 +32,8 @@
         bodyFreqHz: 550,
         whistleGain: 0,
         whistleFreqHz: 1650,
+        reverbSendGain: 0,
+        reverbFilterHz: 2200,
       };
     }
 
@@ -41,6 +43,8 @@
     const whistleAmt = p > 0.52 ? (p - 0.52) / 0.48 : 0;
     const whistleGain = Number((whistleAmt * 0.038).toFixed(4));
     const whistleFreqHz = Math.round(1580 + p * 780);
+    const reverbSendGain = Number((0.18 + Math.pow(p, 0.85) * 0.44).toFixed(4));
+    const reverbFilterHz = Math.round(2200 + p * 1800);
 
     return {
       active: true,
@@ -49,6 +53,8 @@
       bodyFreqHz,
       whistleGain,
       whistleFreqHz,
+      reverbSendGain,
+      reverbFilterHz,
     };
   }
 
