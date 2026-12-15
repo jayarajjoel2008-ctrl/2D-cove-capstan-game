@@ -69,6 +69,16 @@
     pressureGaugeEl.dataset.testid = 'hud-pressure-gauge';
     pressureGaugeEl.dataset.pressurePulse = 'idle';
 
+    const pressureParticlesCanvas = document.createElement('canvas');
+    pressureParticlesCanvas.className = 'hud-pressure-particles-canvas';
+    pressureParticlesCanvas.dataset.testid = 'hud-pressure-particles';
+    pressureParticlesCanvas.setAttribute('aria-hidden', 'true');
+    const pCanvasCtx =
+      typeof pressureParticlesCanvas.getContext === 'function'
+        ? pressureParticlesCanvas.getContext('2d')
+        : null;
+    pressureGaugeEl.appendChild(pressureParticlesCanvas);
+
     const pressureHeader = document.createElement('div');
     pressureHeader.className = 'hud-card-header';
 
@@ -206,6 +216,119 @@
     root.append(topRow, promptWrapEl);
 
     let lastMutedState = null;
+    let initializedVisuals = false;
+    const pressureSpring = CC.createPressureSpring(0);
+    const haulSpring = CC.createPressureSpring(0);
+    const hudEmbers = [];
+    const MAX_HUD_EMBERS = 36;
+    let emberSpawnAccum = 0;
+
+    function spawnHudEmber(smoothPressure) {
+      if (hudEmbers.length >= MAX_HUD_EMBERS) {
+        hudEmbers.shift();
+      }
+      const isRedline = smoothPressure >= CC.PRESSURE_REDLINE_THRESHOLD;
+      const intensity = Math.max(0, Math.min(1, (smoothPressure - CC.PRESSURE_PULSE_START) / 32));
+      const fillRatio = Math.max(0.02, Math.min(1, smoothPressure / 100));
+      // Canvas coordinates: card pad + bar area across [20..235], bar y ~ 56..66
+      const cardW = pressureParticlesCanvas.width || 272;
+      const cardH = pressureParticlesCanvas.height || 104;
+      const barLeft = 24;
+      const barSpan = Math.max(120, cardW - 48);
+      const fromDial = Math.random() < 0.25;
+      const x = fromDial
+        ? 30 + (Math.random() - 0.5) * 14
+        : barLeft + fillRatio * barSpan + (Math.random() - 0.5) * 18;
+      const y = fromDial ? 28 + (Math.random() - 0.5) * 10 : cardH - 26 + (Math.random() - 0.5) * 6;
+      hudEmbers.push({
+        x,
+        y,
+        vx: (Math.random() - 0.5) * (24 + intensity * 28),
+        vy: -(24 + intensity * 42 + Math.random() * 20),
+        life: 0.42 + Math.random() * 0.34,
+        maxLife: 0.76,
+        size: 1.8 + intensity * 1.8 + Math.random() * 1.1,
+        color: isRedline
+          ? Math.random() < 0.45
+            ? '#FFD47A'
+            : '#FF5B4A'
+          : '#F7B955',
+      });
+    }
+
+    function tickVisuals(targetPressure, targetHaul, dt) {
+      const safeDt = Math.min(Math.max(dt, 0), 0.05);
+      const smoothP = CC.stepPressureSpring(pressureSpring, targetPressure, safeDt, 195, 20);
+      const smoothHaul = CC.stepPressureSpring(haulSpring, targetHaul, safeDt, 160, 22);
+
+      const clampedP = Math.max(0, Math.min(102, smoothP));
+      const needleAngleDeg = -210 + (Math.min(100, clampedP) / 100) * 210;
+      const needleRad = (needleAngleDeg * Math.PI) / 180;
+      const needleX = 12 + Math.cos(needleRad) * 5.2;
+      const needleY = 13 + Math.sin(needleRad) * 5.2;
+
+      pressureNeedleEl.setAttribute('x2', needleX.toFixed(2));
+      pressureNeedleEl.setAttribute('y2', needleY.toFixed(2));
+      pressureFillEl.style.transform = `scaleX(${Math.max(0.005, Math.min(1, clampedP / 100))})`;
+      haulFillEl.style.transform = `scaleX(${Math.max(0.01, Math.min(1, smoothHaul / 100))})`;
+
+      if (!pCanvasCtx) return;
+
+      const rect =
+        typeof pressureGaugeEl.getBoundingClientRect === 'function'
+          ? pressureGaugeEl.getBoundingClientRect()
+          : { width: 255, height: 76 };
+      const cw = Math.max(220, Math.round((rect.width || 255) + 16));
+      const ch = Math.max(88, Math.round((rect.height || 76) + 28));
+      if (pressureParticlesCanvas.width !== cw || pressureParticlesCanvas.height !== ch) {
+        pressureParticlesCanvas.width = cw;
+        pressureParticlesCanvas.height = ch;
+      }
+
+      const reducedMotion =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (!reducedMotion && targetPressure >= CC.PRESSURE_PULSE_START) {
+        const intensity = Math.max(0, Math.min(1, (targetPressure - CC.PRESSURE_PULSE_START) / 32));
+        emberSpawnAccum += safeDt * (7 + intensity * 22);
+        while (emberSpawnAccum >= 1) {
+          emberSpawnAccum -= 1;
+          spawnHudEmber(smoothP);
+        }
+      } else {
+        emberSpawnAccum = 0;
+      }
+
+      pCanvasCtx.clearRect(0, 0, cw, ch);
+      if (hudEmbers.length === 0) return;
+
+      pCanvasCtx.save();
+      pCanvasCtx.globalCompositeOperation = 'lighter';
+      for (let i = hudEmbers.length - 1; i >= 0; i--) {
+        const em = hudEmbers[i];
+        em.life -= safeDt;
+        if (em.life <= 0) {
+          hudEmbers.splice(i, 1);
+          continue;
+        }
+        em.vx *= Math.max(0, 1 - safeDt * 2.1);
+        em.x += em.vx * safeDt;
+        em.y += em.vy * safeDt;
+        const alpha = Math.max(0, Math.min(1, em.life / em.maxLife));
+        pCanvasCtx.fillStyle = em.color;
+        pCanvasCtx.globalAlpha = alpha * 0.34;
+        pCanvasCtx.beginPath();
+        pCanvasCtx.arc(em.x, em.y, em.size * 2.5, 0, Math.PI * 2);
+        pCanvasCtx.fill();
+
+        pCanvasCtx.globalAlpha = alpha * 0.95;
+        pCanvasCtx.beginPath();
+        pCanvasCtx.arc(em.x, em.y, em.size * 0.85, 0, Math.PI * 2);
+        pCanvasCtx.fill();
+      }
+      pCanvasCtx.restore();
+    }
 
     function renderMuteIcon(isMuted) {
       if (lastMutedState === isMuted) return;
@@ -217,6 +340,15 @@
     }
 
     function update(hud, muted) {
+      if (!initializedVisuals) {
+        initializedVisuals = true;
+        pressureSpring.value = hud.pressure;
+        pressureSpring.velocity = 0;
+        haulSpring.value = hud.haulProgress;
+        haulSpring.velocity = 0;
+        tickVisuals(hud.pressure, hud.haulProgress, 0);
+      }
+
       const pressureColor =
         hud.pressureBand === 'REDLINE'
           ? '#E45245'
@@ -241,7 +373,6 @@
       levelLabelEl.textContent =
         hud.levelIndex >= 2 ? `CUSTOM · ${hud.levelName}` : `L${hud.levelIndex + 1} · ${hud.levelName}`;
       haulValueEl.textContent = `${hud.haulProgress}%`;
-      haulFillEl.style.transform = `scaleX(${Math.max(0.01, hud.haulProgress / 100)})`;
       haulFillEl.style.backgroundColor = hud.haulProgress >= 85 ? '#43C98B' : '#E8B13E';
 
       currentSpanEl.style.color = currentAccent;
@@ -257,9 +388,6 @@
 
       const pressurePulse = CC.computePressurePulseMetrics(hud.pressure, hud.venting);
       const pulseRgb = pressurePulse.isRedline ? '228, 82, 69' : '232, 138, 62';
-      const needleRad = (pressurePulse.needleAngleDeg * Math.PI) / 180;
-      const needleX = 12 + Math.cos(needleRad) * 5.2;
-      const needleY = 13 + Math.sin(needleRad) * 5.2;
 
       pressureGaugeEl.dataset.pressurePulse = pressurePulse.active
         ? pressurePulse.isRedline
@@ -288,8 +416,6 @@
 
       pressureDialSvgEl.classList.toggle('pressure-dial-pulsing', pressurePulse.active);
       pressureDialCircleEl.setAttribute('stroke', pressurePulse.isRedline ? '#E45245' : '#E8B13E');
-      pressureNeedleEl.setAttribute('x2', needleX.toFixed(2));
-      pressureNeedleEl.setAttribute('y2', needleY.toFixed(2));
       pressureNeedleEl.setAttribute('stroke', pressurePulse.isRedline ? '#FF8B7F' : '#F6F1E7');
 
       pressureBandEl.classList.toggle('pressure-bar-pulsing', pressurePulse.active);
@@ -301,7 +427,6 @@
       pressureValueEl.textContent = `${hud.pressure}%`;
 
       pressureRedlineZoneEl.classList.toggle('pressure-bar-pulsing', pressurePulse.active);
-      pressureFillEl.style.transform = `scaleX(${Math.max(0.005, hud.pressure / 100)})`;
       pressureFillEl.style.backgroundColor = pressureColor;
       pressureFillGlowEl.hidden = !pressurePulse.active;
 
@@ -315,7 +440,7 @@
       }
     }
 
-    return { element: root, update };
+    return { element: root, update, tickVisuals, getActiveEmberCount: () => hudEmbers.length };
   }
 
   CC.createGameHud = createGameHud;

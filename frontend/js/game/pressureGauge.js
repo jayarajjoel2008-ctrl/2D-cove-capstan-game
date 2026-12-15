@@ -4,6 +4,36 @@
   const PRESSURE_PULSE_START = 68;
   const PRESSURE_REDLINE_THRESHOLD = 82;
 
+  function createPressureSpring(initialValue = 0) {
+    return {
+      value: Math.max(0, Math.min(100, initialValue)),
+      velocity: 0,
+    };
+  }
+
+  function stepPressureSpring(spring, target, dt, stiffness = 195, damping = 20) {
+    const safeDt = Math.min(Math.max(dt, 0), 0.05);
+    if (safeDt <= 0) return spring.value;
+
+    const subSteps = Math.max(1, Math.ceil(safeDt / (1 / 120)));
+    const subDt = safeDt / subSteps;
+
+    for (let i = 0; i < subSteps; i++) {
+      const displacement = target - spring.value;
+      const accel = displacement * stiffness - spring.velocity * damping;
+      spring.velocity += accel * subDt;
+      spring.value += spring.velocity * subDt;
+      if (spring.value < 0) {
+        spring.value = 0;
+        if (spring.velocity < 0) spring.velocity = 0;
+      } else if (spring.value > 103) {
+        spring.value = 103;
+        if (spring.velocity > 0) spring.velocity = 0;
+      }
+    }
+    return spring.value;
+  }
+
   function computePressurePulseMetrics(pressure, venting = false) {
     const clamped = Math.max(0, Math.min(100, pressure));
     const active = clamped >= PRESSURE_PULSE_START;
@@ -37,5 +67,7 @@
 
   CC.PRESSURE_PULSE_START = PRESSURE_PULSE_START;
   CC.PRESSURE_REDLINE_THRESHOLD = PRESSURE_REDLINE_THRESHOLD;
+  CC.createPressureSpring = createPressureSpring;
+  CC.stepPressureSpring = stepPressureSpring;
   CC.computePressurePulseMetrics = computePressurePulseMetrics;
 })();

@@ -769,6 +769,7 @@
   function drawPressureManifold(ctx, state, t, hoverWorld) {
     const { x, y } = state.level.manifoldPos;
     const p = state.pressure;
+    const smoothP = state.pressureSpring ? state.pressureSpring.value : p;
     const isHot = p >= 80;
     const pulse = CC.computePressurePulseMetrics(p, state.player.venting);
     const pulsePhase = pulse.active ? 0.5 + 0.5 * Math.sin(t * pulse.frequencyHz * Math.PI * 2) : 0;
@@ -848,7 +849,7 @@
     ctx.arc(0, -37, 11, -0.35, 0.55);
     ctx.stroke();
 
-    const angle = -Math.PI * 1.15 + (p / 100) * (Math.PI * 1.32);
+    const angle = -Math.PI * 1.15 + (Math.max(0, Math.min(103, smoothP)) / 100) * (Math.PI * 1.32);
     const jitter = isHot ? Math.sin(t * 42) * 0.08 : 0;
     ctx.strokeStyle = isHot ? '#D94136' : '#1E272E';
     ctx.lineWidth = 2.2;

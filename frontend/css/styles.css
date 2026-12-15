@@ -356,12 +356,23 @@ input {
 }
 
 .hud-pressure-card {
+  position: relative;
+  overflow: visible;
   padding: 0.625rem 1rem;
   min-width: 215px;
   background-color: rgba(11, 28, 37, 0.88);
   border: 1px solid rgba(217, 155, 43, 0.36);
   box-shadow: 0 6px 18px rgba(5, 14, 20, 0.45);
   transition: border-color 150ms ease;
+}
+
+.hud-pressure-particles-canvas {
+  position: absolute;
+  inset: -14px -8px;
+  width: calc(100% + 16px);
+  height: calc(100% + 28px);
+  pointer-events: none;
+  z-index: 2;
 }
 
 .hud-card-header {

@@ -107,6 +107,43 @@
       }
     }
 
+    /**
+     * Emits glowing amber/crimson warning embers around the central boiler
+     * pressure gauge dial when approaching or exceeding redline (>= 68%).
+     */
+    emitPressureWarningEmbers(x, y, pressure, dt) {
+      if (pressure < 68) return;
+      const intensity = Math.max(0, Math.min(1, (pressure - 68) / 32));
+      const isRedline = pressure >= 82;
+      const frameScale = Math.min(2.2, Math.max(0.5, dt * 60));
+      const rate = (0.35 + intensity * 1.45) * frameScale;
+      const count = Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0);
+
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const ringR = 13 + Math.random() * 5;
+        const speed = 26 + intensity * 58 + Math.random() * 24;
+        const color = isRedline
+          ? Math.random() < 0.45
+            ? '#FFD17A'
+            : '#FF5B4A'
+          : '#F7B955';
+        this.spawn(
+          'pressure_glow',
+          x + Math.cos(angle) * ringR,
+          y + Math.sin(angle) * ringR,
+          Math.cos(angle) * speed * 0.7,
+          Math.sin(angle) * speed * 0.5 - (28 + intensity * 45),
+          0.36 + intensity * 0.28 + Math.random() * 0.14,
+          2.2 + intensity * 2.2,
+          color,
+          -45,
+          2.0,
+          0
+        );
+      }
+    }
+
     emitForEvents(events) {
       for (const ev of events) {
         switch (ev.type) {
@@ -159,6 +196,28 @@
           case 'eddy_hit':
             this._burst('eddy', ev.x, ev.y, 20, 220, -150, 0.55, 4.5, '#7de1f2', 320);
             break;
+          case 'pressure_warn': {
+            const intensity = Math.max(0.2, Math.min(1, ev.intensity ?? 0.5));
+            const warnCount = 8 + Math.round(intensity * 10);
+            for (let i = 0; i < warnCount; i++) {
+              const a = (Math.PI * 2 * i) / warnCount + Math.random() * 0.35;
+              const spd = 48 + intensity * 68;
+              this.spawn(
+                'pressure_glow',
+                ev.x + Math.cos(a) * 14,
+                ev.y + Math.sin(a) * 14,
+                Math.cos(a) * spd,
+                Math.sin(a) * spd - 24,
+                0.42 + intensity * 0.22,
+                2.6 + intensity * 2.0,
+                i % 2 === 0 ? '#FF5E4D' : '#FFD37D',
+                -40,
+                2.2,
+                0
+              );
+            }
+            break;
+          }
           case 'victory':
             this._burst('confetti', ev.x, ev.y - 20, 16, 210, -240, 1.0, 5.0, '#f2c14e', 260);
             this._burst('confetti', ev.x, ev.y - 20, 14, 200, -220, 1.0, 4.6, '#39c687', 260);
@@ -235,6 +294,18 @@
           ctx.beginPath();
           ctx.ellipse(p.x, p.y, p.size * 0.72, p.size * 1.35, 0, 0, Math.PI * 2);
           ctx.fill();
+        } else if (p.kind === 'pressure_glow') {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = lifeRatio * 0.34;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 2.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = lifeRatio * 0.95;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 0.85, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         } else if (p.kind === 'spark' || p.kind === 'confetti') {
           ctx.globalAlpha = lifeRatio;
           ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size * 1.3);

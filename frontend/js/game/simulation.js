@@ -105,6 +105,10 @@
       eddies,
       activeCapstanId: null,
       pressure: 0,
+      pressureSpring:
+        typeof CC.createPressureSpring === 'function'
+          ? CC.createPressureSpring(0)
+          : { value: 0, velocity: 0 },
       peakPressure: 0,
       redlineGraceTimer: 0,
       currentPhase: 'calm',
@@ -374,6 +378,10 @@
     const spring = Math.min(1, dt * 14);
     state.player.scaleX += (1 - state.player.scaleX) * spring;
     state.player.scaleY += (1 - state.player.scaleY) * spring;
+
+    if (state.pressureSpring && typeof CC.stepPressureSpring === 'function') {
+      CC.stepPressureSpring(state.pressureSpring, state.pressure, dt);
+    }
 
     if (state.outcome !== 'none') {
       state.outcomeBeatTimer = Math.max(0, state.outcomeBeatTimer - dt);
@@ -686,7 +694,7 @@
       events.push({
         type: 'pressure_warn',
         x: lvl.manifoldPos.x,
-        y: lvl.manifoldPos.y - 48,
+        y: lvl.manifoldPos.y - 37,
         intensity: (state.pressure - 80) / 20,
       });
     }

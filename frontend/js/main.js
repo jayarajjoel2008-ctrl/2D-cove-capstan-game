@@ -867,10 +867,21 @@
             dt
           );
         }
+        if (sim.pressure >= CC.PRESSURE_PULSE_START && sim.outcome === 'none') {
+          particles.emitPressureWarningEmbers(
+            sim.level.manifoldPos.x,
+            sim.level.manifoldPos.y - 37,
+            sim.pressure,
+            dt
+          );
+        }
         particles.update(dt);
         sound.playEvents(sim.events, sim);
         sound.updateContinuous(sim, sim.outcome === 'none');
         syncHudImmediate(sim);
+        if (gameHudInstance) {
+          gameHudInstance.tickVisuals(sim.pressure, sim.barge.progress, dt);
+        }
 
         if (sim.outcome !== 'none' && sim.outcomeBeatTimer <= 0) {
           const prevBest = progress.bestTimes[sim.levelIndex];
