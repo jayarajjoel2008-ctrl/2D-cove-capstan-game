@@ -11,6 +11,7 @@
       onResume,
       onRestart,
       onNextLevel,
+      onOpenShop,
       onReturnEditor,
       onReturnTitle,
     } = props;
@@ -256,6 +257,15 @@
         }
 
         breakdown.append(pressureRow, effRow, miniGrid);
+
+        if (typeof snapshot.salvageEarned === 'number') {
+          const rewardRow = document.createElement('div');
+          rewardRow.className = 'status-salvage-reward font-mono-tabular';
+          rewardRow.dataset.testid = 'status-salvage-earned';
+          rewardRow.textContent = `+${snapshot.salvageEarned} Salvage Scrap Earned`;
+          breakdown.appendChild(rewardRow);
+        }
+
         card.appendChild(breakdown);
       }
     }
@@ -315,10 +325,20 @@
       secondaryGrid.appendChild(editorBtn);
     }
 
+    if (phase !== 'paused' && onOpenShop) {
+      const shopBtn = document.createElement('button');
+      shopBtn.type = 'button';
+      shopBtn.dataset.testid = 'status-open-shop-btn';
+      shopBtn.className = 'status-secondary-btn status-secondary-gold';
+      shopBtn.textContent = 'Salvage Shop';
+      shopBtn.addEventListener('click', onOpenShop);
+      secondaryGrid.appendChild(shopBtn);
+    }
+
     const titleBtn = document.createElement('button');
     titleBtn.type = 'button';
     titleBtn.className = `status-secondary-btn status-secondary-title${
-      !isCustomLevel && (phase === 'defeat' || (phase === 'victory' && !hasNextLevel))
+      !isCustomLevel && !onOpenShop && (phase === 'defeat' || (phase === 'victory' && !hasNextLevel))
         ? ' status-col-span-2'
         : ''
     }`;

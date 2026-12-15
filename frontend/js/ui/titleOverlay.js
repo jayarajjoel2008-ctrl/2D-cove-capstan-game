@@ -13,10 +13,12 @@
       bestTimes,
       savedCustomName,
       selectedSkin,
+      salvageScrap,
       onSelectLevel,
       onStart,
       onOpenEditor,
       onOpenSkins,
+      onOpenShop,
     } = props;
 
     const isMoonPreview = selectedLevel === 1;
@@ -156,7 +158,19 @@
     skinsBtn.append(skinDot, skinTxt);
     skinsBtn.addEventListener('click', onOpenSkins);
 
-    ctaRow.append(startBtn, editorBtn, skinsBtn);
+    const shopBtn = document.createElement('button');
+    shopBtn.type = 'button';
+    shopBtn.dataset.testid = 'open-shop-btn';
+    shopBtn.className = 'btn-open-shop';
+    const shopLabel = document.createElement('span');
+    shopLabel.textContent = 'Salvage Shop';
+    const shopBadge = document.createElement('span');
+    shopBadge.className = 'shop-cta-badge font-mono-tabular';
+    shopBadge.textContent = `${typeof salvageScrap === 'number' ? salvageScrap : 0}`;
+    shopBtn.append(shopLabel, shopBadge);
+    shopBtn.addEventListener('click', onOpenShop);
+
+    ctaRow.append(startBtn, editorBtn, skinsBtn, shopBtn);
     card.appendChild(ctaRow);
 
     topWrap.appendChild(card);

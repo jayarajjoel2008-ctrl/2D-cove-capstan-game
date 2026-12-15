@@ -17,6 +17,11 @@
           typeof parsed.selectedSkin === 'string' && unlockedSkins.includes(parsed.selectedSkin)
             ? parsed.selectedSkin
             : 'brass';
+        const salvageScrap =
+          typeof parsed.salvageScrap === 'number' && Number.isFinite(parsed.salvageScrap)
+            ? Math.max(0, Math.floor(parsed.salvageScrap))
+            : CC.INITIAL_SALVAGE_SCRAP;
+        const upgrades = CC.normalizeUpgrades(parsed.upgrades);
         return {
           highestUnlockedLevel:
             typeof parsed.highestUnlockedLevel === 'number'
@@ -25,6 +30,8 @@
           bestTimes: parsed.bestTimes && typeof parsed.bestTimes === 'object' ? parsed.bestTimes : {},
           unlockedSkins,
           selectedSkin,
+          salvageScrap,
+          upgrades,
         };
       }
     } catch {
@@ -35,6 +42,8 @@
       bestTimes: {},
       unlockedSkins: ['brass'],
       selectedSkin: 'brass',
+      salvageScrap: CC.INITIAL_SALVAGE_SCRAP,
+      upgrades: CC.normalizeUpgrades(null),
     };
   }
 
@@ -104,11 +113,12 @@
     let runSnapshot = null;
     let playingCustom = false;
     let skinMenuOpen = false;
+    let shopMenuOpen = false;
 
     let sim =
       phase === 'editor'
-        ? CC.createInitialState(CC.compileDraftToLevelConfig(editorDraft))
-        : CC.createInitialState(selectedLevel);
+        ? CC.createInitialState(CC.compileDraftToLevelConfig(editorDraft), progress.upgrades)
+        : CC.createInitialState(selectedLevel, progress.upgrades);
     let hud = CC.deriveHudSnapshot(sim);
     let lastHudKey = '';
 
@@ -191,10 +201,12 @@
               bestTimes: progress.bestTimes,
               savedCustomName: savedCustomDraft ? savedCustomDraft.name : null,
               selectedSkin: progress.selectedSkin,
+              salvageScrap: progress.salvageScrap,
               onSelectLevel: handleSelectLevel,
               onStart: () => startLevel(selectedLevel),
               onOpenEditor: handleOpenEditor,
               onOpenSkins: handleOpenSkins,
+              onOpenShop: handleOpenShop,
             }),
           ];
           if (skinMenuOpen) {
@@ -205,6 +217,16 @@
                 onUnlock: handleUnlockSkin,
                 onSelect: handleSelectSkin,
                 onClose: handleCloseSkins,
+              })
+            );
+          }
+          if (shopMenuOpen) {
+            nodes.push(
+              CC.createShopModal({
+                salvageScrap: progress.salvageScrap,
+                upgrades: progress.upgrades,
+                onBuyUpgrade: handleBuyUpgrade,
+                onClose: handleCloseShop,
               })
             );
           }
@@ -284,7 +306,7 @@
           activeOverlayPhase = phase;
           gameHudInstance = null;
           editorHudInstance = null;
-          overlayRoot.replaceChildren(
+          const nodes = [
             CC.createStatusModal({
               phase,
               levelIndex: selectedLevel,
@@ -294,10 +316,22 @@
               onResume: handlePauseToggle,
               onRestart: () => (playingCustom ? startCustomDraft(editorDraft) : startLevel(selectedLevel)),
               onNextLevel: () => startLevel(Math.min(CC.LEVELS.length - 1, selectedLevel + 1)),
+              onOpenShop: phase !== 'paused' ? handleOpenShop : undefined,
               onReturnEditor: playingCustom ? handleOpenEditor : undefined,
               onReturnTitle: handleReturnTitle,
-            })
-          );
+            }),
+          ];
+          if (shopMenuOpen) {
+            nodes.push(
+              CC.createShopModal({
+                salvageScrap: progress.salvageScrap,
+                upgrades: progress.upgrades,
+                onBuyUpgrade: handleBuyUpgrade,
+                onClose: handleCloseShop,
+              })
+            );
+          }
+          overlayRoot.replaceChildren(...nodes);
         }
       }
     }
@@ -315,11 +349,13 @@
         document.activeElement.blur();
       }
       const compiled = CC.compileDraftToLevelConfig(draft);
-      sim = CC.createInitialState(compiled);
+      sim = CC.createInitialState(compiled, progress.upgrades);
       particles.clear();
       playingCustom = true;
       selectedLevel = 2;
       runSnapshot = null;
+      skinMenuOpen = false;
+      shopMenuOpen = false;
       phase = 'playing';
       lastHudKey = '';
       hud = CC.deriveHudSnapshot(sim);
@@ -337,11 +373,13 @@
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
-      sim = CC.createInitialState(levelIndex);
+      sim = CC.createInitialState(levelIndex, progress.upgrades);
       particles.clear();
       playingCustom = false;
       selectedLevel = levelIndex;
       runSnapshot = null;
+      skinMenuOpen = false;
+      shopMenuOpen = false;
       phase = 'playing';
       lastHudKey = '';
       hud = CC.deriveHudSnapshot(sim);
@@ -352,6 +390,7 @@
       clearInputs();
       sound.silenceLoops();
       skinMenuOpen = false;
+      shopMenuOpen = false;
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
@@ -365,12 +404,46 @@
 
     function handleOpenSkins() {
       sound.unlock();
+      shopMenuOpen = false;
       skinMenuOpen = true;
       renderOverlay(true);
     }
 
     function handleCloseSkins() {
       skinMenuOpen = false;
+      renderOverlay(true);
+    }
+
+    function handleOpenShop() {
+      sound.unlock();
+      skinMenuOpen = false;
+      shopMenuOpen = true;
+      renderOverlay(true);
+    }
+
+    function handleCloseShop() {
+      shopMenuOpen = false;
+      renderOverlay(true);
+    }
+
+    function handleBuyUpgrade(upgradeId) {
+      sound.unlock();
+      const spec = CC.UPGRADE_SPECS.find((s) => s.id === upgradeId);
+      if (!spec) return;
+      const curTier = progress.upgrades[upgradeId] ?? 0;
+      const cost = CC.getUpgradeCost(curTier);
+      if (cost === null || progress.salvageScrap < cost) return;
+
+      progress = {
+        ...progress,
+        salvageScrap: progress.salvageScrap - cost,
+        upgrades: {
+          ...progress.upgrades,
+          [upgradeId]: curTier + 1,
+        },
+      };
+      saveProgress(progress);
+      sound.playEvents([{ type: 'pawl_lock', x: CC.WORLD_WIDTH * 0.5, y: CC.WORLD_HEIGHT * 0.5, intensity: 1 }]);
       renderOverlay(true);
     }
 
@@ -464,6 +537,8 @@
     function handleReturnTitle() {
       clearInputs();
       sound.silenceLoops();
+      skinMenuOpen = false;
+      shopMenuOpen = false;
       const targetIdx = selectedLevel === 2 && !savedCustomDraft ? 0 : selectedLevel;
       selectedLevel = targetIdx;
       sim =
@@ -544,16 +619,26 @@
       }
 
       if (phase === 'title') {
-        if (skinMenuOpen) {
+        if (skinMenuOpen || shopMenuOpen) {
           if (code === 'Escape') {
             e.preventDefault();
-            handleCloseSkins();
+            skinMenuOpen = false;
+            shopMenuOpen = false;
+            renderOverlay(true);
           }
           return;
         }
         if (code === 'Enter' || code === 'Space') {
           e.preventDefault();
           startLevel(selectedLevel);
+        }
+        return;
+      }
+
+      if (shopMenuOpen && (phase === 'victory' || phase === 'defeat')) {
+        if (code === 'Escape') {
+          e.preventDefault();
+          handleCloseShop();
         }
         return;
       }
@@ -792,6 +877,8 @@
           const isVictory = sim.outcome === 'victory';
           let nextBest = prevBest ?? null;
           let isNewBest = false;
+          const runStats = CC.deriveRunStats(sim);
+          const salvageEarned = CC.computeRunSalvageReward(sim, runStats);
 
           if (isVictory) {
             if (prevBest === undefined || sim.elapsedTime < prevBest) {
@@ -817,6 +904,14 @@
               },
               unlockedSkins: nextSkins,
               selectedSkin: progress.selectedSkin,
+              salvageScrap: progress.salvageScrap + salvageEarned,
+              upgrades: progress.upgrades,
+            };
+            saveProgress(progress);
+          } else {
+            progress = {
+              ...progress,
+              salvageScrap: progress.salvageScrap + salvageEarned,
             };
             saveProgress(progress);
           }
@@ -832,7 +927,8 @@
             chainsWrapped: sim.chainsWrappedCount,
             bestTime: nextBest,
             isNewBest,
-            stats: CC.deriveRunStats(sim),
+            salvageEarned,
+            stats: runStats,
           };
 
           clearInputs();

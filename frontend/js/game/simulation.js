@@ -31,9 +31,13 @@
     };
   }
 
-  function createInitialState(levelOrIndex) {
+  function createInitialState(levelOrIndex, upgradeLevels) {
     const level =
       typeof levelOrIndex === 'number' ? CC.getLevelConfig(levelOrIndex) : levelOrIndex;
+    const modifiers =
+      typeof CC.computeUpgradeModifiers === 'function'
+        ? CC.computeUpgradeModifiers(upgradeLevels)
+        : { ventDecayMult: 1, wrapSpeedMult: 1, pressureRiseMult: 1, haulRateMult: 1 };
 
     const capstans = level.capstans.map((c) => ({
       id: c.id,
@@ -66,6 +70,7 @@
     return {
       levelIndex: level.index,
       level,
+      modifiers,
       elapsedTime: 0,
       tideRemaining: level.tideTimeLimit,
       player: {
@@ -570,22 +575,31 @@
         hauledThisFrame = true;
         p.ratchetingNodeId = activeNearby.id;
         const prevTooth = Math.floor(activeNearby.wraps * 2);
+        const mods = state.modifiers || {
+          ventDecayMult: 1,
+          wrapSpeedMult: 1,
+          pressureRiseMult: 1,
+          haulRateMult: 1,
+        };
 
-        const tapBonus = input.ratchetJustPressed ? 0.24 : 0;
-        const wrapDelta = WRAP_SPEED * dt + tapBonus;
+        const tapBonus = input.ratchetJustPressed ? 0.24 * mods.wrapSpeedMult : 0;
+        const wrapDelta = WRAP_SPEED * mods.wrapSpeedMult * dt + tapBonus;
         activeNearby.wraps = Math.min(activeNearby.maxWraps, activeNearby.wraps + wrapDelta);
         activeNearby.drumAngle += wrapDelta * Math.PI * 1.15;
 
-        const haulBonus = input.ratchetJustPressed ? 1.5 : 0;
-        const haulDelta = activeNearby.haulRate * dt + haulBonus;
+        const effectiveHaulRate = activeNearby.haulRate * mods.haulRateMult;
+        const haulBonus = input.ratchetJustPressed ? 1.5 * mods.haulRateMult : 0;
+        const haulDelta = effectiveHaulRate * dt + haulBonus;
         state.stats.ratchetDuration += dt;
         state.stats.totalHaulGained += haulDelta;
         state.barge.progress = Math.min(100, state.barge.progress + haulDelta);
-        state.barge.haulVelocity = activeNearby.haulRate;
+        state.barge.haulVelocity = effectiveHaulRate;
 
         const pressureRate =
-          state.currentPhase === 'surge' ? lvl.pressureRiseSurge : lvl.pressureRiseCalm;
-        const pressureDelta = pressureRate * dt + (input.ratchetJustPressed ? 1.6 : 0);
+          (state.currentPhase === 'surge' ? lvl.pressureRiseSurge : lvl.pressureRiseCalm) *
+          mods.pressureRiseMult;
+        const pressureDelta =
+          pressureRate * dt + (input.ratchetJustPressed ? 1.6 * mods.pressureRiseMult : 0);
         state.pressure = Math.min(100, state.pressure + pressureDelta);
         state.peakPressure = Math.max(state.peakPressure, state.pressure);
 
@@ -624,7 +638,10 @@
     }
 
     if (!hauledThisFrame) {
-      const decayRate = p.venting ? lvl.pressureVentDecay : lvl.pressureNaturalDecay;
+      const mods = state.modifiers || { ventDecayMult: 1 };
+      const decayRate = p.venting
+        ? lvl.pressureVentDecay * mods.ventDecayMult
+        : lvl.pressureNaturalDecay;
       state.pressure = Math.max(0, state.pressure - decayRate * dt);
       if (p.venting && state.pressure > 1 && state.ventBurstCooldown <= 0) {
         const pressureRatio = Math.max(0.2, Math.min(1, state.pressure / 100));
