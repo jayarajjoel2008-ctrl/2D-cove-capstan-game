@@ -132,6 +132,9 @@
         totalHaulGained: 0,
         totalDriftLost: 0,
         loadTransfers: 0,
+        capstanSpins: 0,
+        redlineSaves: 0,
+        inRedlineCrisis: false,
       },
       events: [],
     };
@@ -583,6 +586,7 @@
         hauledThisFrame = true;
         p.ratchetingNodeId = activeNearby.id;
         const prevTooth = Math.floor(activeNearby.wraps * 2);
+        const prevWholeWrap = Math.floor(activeNearby.wraps);
         const mods = state.modifiers || {
           ventDecayMult: 1,
           wrapSpeedMult: 1,
@@ -610,6 +614,11 @@
           pressureRate * dt + (input.ratchetJustPressed ? 1.6 * mods.pressureRiseMult : 0);
         state.pressure = Math.min(100, state.pressure + pressureDelta);
         state.peakPressure = Math.max(state.peakPressure, state.pressure);
+
+        const newWholeWrap = Math.floor(activeNearby.wraps);
+        if (newWholeWrap > prevWholeWrap) {
+          state.stats.capstanSpins += newWholeWrap - prevWholeWrap;
+        }
 
         const newTooth = Math.floor(activeNearby.wraps * 2);
         if (newTooth > prevTooth) {
@@ -689,6 +698,13 @@
       Math.cos(state.elapsedTime * 1.9) * (0.025 + state.currentStrength * 0.03) +
       (hauledThisFrame ? -0.025 : state.currentPhase === 'surge' ? 0.035 : 0);
 
+    if (state.pressure >= 82) {
+      state.stats.inRedlineCrisis = true;
+    } else if (state.stats.inRedlineCrisis && state.pressure <= 65) {
+      state.stats.redlineSaves += 1;
+      state.stats.inRedlineCrisis = false;
+    }
+
     if (state.pressure >= 80 && state.pressure < 100 && state.pressureWarnCooldown <= 0) {
       state.pressureWarnCooldown = 0.7;
       events.push({
@@ -755,6 +771,9 @@
       totalHaulGained,
       totalDriftLost,
       loadTransfers: s.loadTransfers,
+      capstanSpins: s.capstanSpins,
+      redlineSaves: s.redlineSaves,
+      cargoHauledTons: Math.round(s.totalHaulGained),
       chainTensionEfficiency,
     };
   }

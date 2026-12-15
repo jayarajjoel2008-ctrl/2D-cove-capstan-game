@@ -266,6 +266,28 @@
           breakdown.appendChild(rewardRow);
         }
 
+        if (Array.isArray(snapshot.newLogbookEntries) && snapshot.newLogbookEntries.length > 0) {
+          const unlocksWrap = document.createElement('div');
+          unlocksWrap.className = 'status-logbook-unlocks';
+          unlocksWrap.dataset.testid = 'status-logbook-unlocks';
+
+          const unlocksHeader = document.createElement('div');
+          unlocksHeader.className = 'status-logbook-heading font-mono-tabular';
+          unlocksHeader.textContent =
+            snapshot.newLogbookEntries.length === 1
+              ? 'Marine Logbook Milestone Logged'
+              : `${snapshot.newLogbookEntries.length} Marine Logbook Milestones Logged`;
+          unlocksWrap.appendChild(unlocksHeader);
+
+          for (const entry of snapshot.newLogbookEntries) {
+            const pill = document.createElement('div');
+            pill.className = 'status-logbook-pill';
+            pill.textContent = `${entry.title} (+${entry.rewardScrap} Scrap)`;
+            unlocksWrap.appendChild(pill);
+          }
+          breakdown.appendChild(unlocksWrap);
+        }
+
         card.appendChild(breakdown);
       }
     }

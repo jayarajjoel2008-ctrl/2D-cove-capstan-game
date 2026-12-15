@@ -14,11 +14,14 @@
       savedCustomName,
       selectedSkin,
       salvageScrap,
+      logbookUnlockedCount,
+      logbookTotalCount,
       onSelectLevel,
       onStart,
       onOpenEditor,
       onOpenSkins,
       onOpenShop,
+      onOpenLogbook,
     } = props;
 
     const isMoonPreview = selectedLevel === 1;
@@ -170,7 +173,19 @@
     shopBtn.append(shopLabel, shopBadge);
     shopBtn.addEventListener('click', onOpenShop);
 
-    ctaRow.append(startBtn, editorBtn, skinsBtn, shopBtn);
+    const logbookBtn = document.createElement('button');
+    logbookBtn.type = 'button';
+    logbookBtn.dataset.testid = 'open-logbook-btn';
+    logbookBtn.className = 'btn-open-logbook';
+    const logLabel = document.createElement('span');
+    logLabel.textContent = 'Logbook';
+    const logBadge = document.createElement('span');
+    logBadge.className = 'logbook-cta-badge font-mono-tabular';
+    logBadge.textContent = `${logbookUnlockedCount ?? 0}/${logbookTotalCount ?? 6}`;
+    logbookBtn.append(logLabel, logBadge);
+    logbookBtn.addEventListener('click', onOpenLogbook);
+
+    ctaRow.append(startBtn, editorBtn, skinsBtn, shopBtn, logbookBtn);
     card.appendChild(ctaRow);
 
     topWrap.appendChild(card);

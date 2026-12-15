@@ -22,6 +22,8 @@
             ? Math.max(0, Math.floor(parsed.salvageScrap))
             : CC.INITIAL_SALVAGE_SCRAP;
         const upgrades = CC.normalizeUpgrades(parsed.upgrades);
+        const logbookStats = CC.normalizeLogbookStats(parsed.logbookStats);
+        const unlockedAchievements = CC.normalizeUnlockedAchievements(parsed.unlockedAchievements);
         return {
           highestUnlockedLevel:
             typeof parsed.highestUnlockedLevel === 'number'
@@ -32,6 +34,8 @@
           selectedSkin,
           salvageScrap,
           upgrades,
+          logbookStats,
+          unlockedAchievements,
         };
       }
     } catch {
@@ -44,6 +48,8 @@
       selectedSkin: 'brass',
       salvageScrap: CC.INITIAL_SALVAGE_SCRAP,
       upgrades: CC.normalizeUpgrades(null),
+      logbookStats: CC.normalizeLogbookStats(null),
+      unlockedAchievements: [],
     };
   }
 
@@ -114,6 +120,7 @@
     let playingCustom = false;
     let skinMenuOpen = false;
     let shopMenuOpen = false;
+    let logbookMenuOpen = false;
 
     let sim =
       phase === 'editor'
@@ -202,11 +209,14 @@
               savedCustomName: savedCustomDraft ? savedCustomDraft.name : null,
               selectedSkin: progress.selectedSkin,
               salvageScrap: progress.salvageScrap,
+              logbookUnlockedCount: progress.unlockedAchievements.length,
+              logbookTotalCount: CC.LOGBOOK_ACHIEVEMENTS.length,
               onSelectLevel: handleSelectLevel,
               onStart: () => startLevel(selectedLevel),
               onOpenEditor: handleOpenEditor,
               onOpenSkins: handleOpenSkins,
               onOpenShop: handleOpenShop,
+              onOpenLogbook: handleOpenLogbook,
             }),
           ];
           if (skinMenuOpen) {
@@ -227,6 +237,15 @@
                 upgrades: progress.upgrades,
                 onBuyUpgrade: handleBuyUpgrade,
                 onClose: handleCloseShop,
+              })
+            );
+          }
+          if (logbookMenuOpen) {
+            nodes.push(
+              CC.createLogbookModal({
+                logbookStats: progress.logbookStats,
+                unlockedAchievements: progress.unlockedAchievements,
+                onClose: handleCloseLogbook,
               })
             );
           }
@@ -356,6 +375,7 @@
       runSnapshot = null;
       skinMenuOpen = false;
       shopMenuOpen = false;
+      logbookMenuOpen = false;
       phase = 'playing';
       lastHudKey = '';
       hud = CC.deriveHudSnapshot(sim);
@@ -380,6 +400,7 @@
       runSnapshot = null;
       skinMenuOpen = false;
       shopMenuOpen = false;
+      logbookMenuOpen = false;
       phase = 'playing';
       lastHudKey = '';
       hud = CC.deriveHudSnapshot(sim);
@@ -391,6 +412,7 @@
       sound.silenceLoops();
       skinMenuOpen = false;
       shopMenuOpen = false;
+      logbookMenuOpen = false;
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
@@ -405,6 +427,7 @@
     function handleOpenSkins() {
       sound.unlock();
       shopMenuOpen = false;
+      logbookMenuOpen = false;
       skinMenuOpen = true;
       renderOverlay(true);
     }
@@ -417,12 +440,26 @@
     function handleOpenShop() {
       sound.unlock();
       skinMenuOpen = false;
+      logbookMenuOpen = false;
       shopMenuOpen = true;
       renderOverlay(true);
     }
 
     function handleCloseShop() {
       shopMenuOpen = false;
+      renderOverlay(true);
+    }
+
+    function handleOpenLogbook() {
+      sound.unlock();
+      skinMenuOpen = false;
+      shopMenuOpen = false;
+      logbookMenuOpen = true;
+      renderOverlay(true);
+    }
+
+    function handleCloseLogbook() {
+      logbookMenuOpen = false;
       renderOverlay(true);
     }
 
@@ -539,6 +576,7 @@
       sound.silenceLoops();
       skinMenuOpen = false;
       shopMenuOpen = false;
+      logbookMenuOpen = false;
       const targetIdx = selectedLevel === 2 && !savedCustomDraft ? 0 : selectedLevel;
       selectedLevel = targetIdx;
       sim =
@@ -619,11 +657,12 @@
       }
 
       if (phase === 'title') {
-        if (skinMenuOpen || shopMenuOpen) {
+        if (skinMenuOpen || shopMenuOpen || logbookMenuOpen) {
           if (code === 'Escape') {
             e.preventDefault();
             skinMenuOpen = false;
             shopMenuOpen = false;
+            logbookMenuOpen = false;
             renderOverlay(true);
           }
           return;
@@ -889,7 +928,13 @@
           let nextBest = prevBest ?? null;
           let isNewBest = false;
           const runStats = CC.deriveRunStats(sim);
-          const salvageEarned = CC.computeRunSalvageReward(sim, runStats);
+          const baseReward = CC.computeRunSalvageReward(sim, runStats);
+          const nextLogbookStats = CC.accumulateLogbookStats(progress.logbookStats, runStats, isVictory);
+          const logbookResult = CC.evaluateLogbookUnlocks(
+            nextLogbookStats,
+            progress.unlockedAchievements
+          );
+          const salvageEarned = baseReward + logbookResult.bonusScrap;
 
           if (isVictory) {
             if (prevBest === undefined || sim.elapsedTime < prevBest) {
@@ -917,12 +962,16 @@
               selectedSkin: progress.selectedSkin,
               salvageScrap: progress.salvageScrap + salvageEarned,
               upgrades: progress.upgrades,
+              logbookStats: nextLogbookStats,
+              unlockedAchievements: logbookResult.allUnlocked,
             };
             saveProgress(progress);
           } else {
             progress = {
               ...progress,
               salvageScrap: progress.salvageScrap + salvageEarned,
+              logbookStats: nextLogbookStats,
+              unlockedAchievements: logbookResult.allUnlocked,
             };
             saveProgress(progress);
           }
@@ -939,6 +988,7 @@
             bestTime: nextBest,
             isNewBest,
             salvageEarned,
+            newLogbookEntries: logbookResult.newlyUnlocked,
             stats: runStats,
           };
 
