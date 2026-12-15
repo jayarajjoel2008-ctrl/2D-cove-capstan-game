@@ -370,13 +370,19 @@
             ? '#E8B13E'
             : '#6BD1DE';
 
-      levelLabelEl.textContent =
-        hud.levelIndex >= 2 ? `CUSTOM · ${hud.levelName}` : `L${hud.levelIndex + 1} · ${hud.levelName}`;
+      levelLabelEl.textContent = hud.isDailyChallenge
+        ? `DAILY · ${hud.levelName}`
+        : hud.levelIndex >= 2
+          ? `CUSTOM · ${hud.levelName}`
+          : `L${hud.levelIndex + 1} · ${hud.levelName}`;
       haulValueEl.textContent = `${hud.haulProgress}%`;
       haulFillEl.style.backgroundColor = hud.haulProgress >= 85 ? '#43C98B' : '#E8B13E';
 
       currentSpanEl.style.color = currentAccent;
-      currentLabelEl.textContent = currentLabel;
+      currentLabelEl.textContent =
+        hud.isDailyChallenge && hud.currentDriftMult && hud.currentDriftMult !== 1
+          ? `${currentLabel} (${hud.currentDriftMult}×)`
+          : currentLabel;
 
       if (hud.tideRemaining !== null) {
         tideTimerEl.hidden = false;

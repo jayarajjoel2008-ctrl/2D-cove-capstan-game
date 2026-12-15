@@ -12,6 +12,9 @@
       highestUnlockedLevel,
       bestTimes,
       savedCustomName,
+      dailyChallengeName,
+      dailyClearedToday,
+      permanentSalvageMultiplier,
       selectedSkin,
       salvageScrap,
       logbookUnlockedCount,
@@ -24,7 +27,7 @@
       onOpenLogbook,
     } = props;
 
-    const isMoonPreview = selectedLevel === 1;
+    const isMoonPreview = selectedLevel === 1 || selectedLevel === 3;
 
     const root = document.createElement('div');
     root.className = 'title-overlay';
@@ -126,6 +129,39 @@
 
       btn.append(titleDiv, subDiv);
       btn.addEventListener('click', () => onSelectLevel(2));
+      stageRow.appendChild(btn);
+    }
+
+    if (dailyChallengeName) {
+      const active = selectedLevel === 3;
+      const multStr =
+        typeof permanentSalvageMultiplier === 'number'
+          ? permanentSalvageMultiplier.toFixed(2)
+          : '1.00';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.testid = 'daily-challenge-btn';
+      btn.className = 'stage-btn stage-btn-daily';
+      btn.setAttribute('aria-label', `Select Daily Tide Challenge: ${dailyChallengeName}`);
+      btn.style.backgroundColor = active
+        ? 'rgba(67, 201, 139, 0.22)'
+        : 'rgba(14, 38, 48, 0.85)';
+      btn.style.border = active
+        ? '1px solid #49E39E'
+        : '1px solid rgba(73, 227, 158, 0.38)';
+
+      const titleDiv = document.createElement('div');
+      titleDiv.className = 'stage-btn-title stage-btn-title-daily';
+      titleDiv.textContent = `Daily Tide · ${dailyChallengeName}`;
+
+      const subDiv = document.createElement('div');
+      subDiv.className = 'stage-btn-sub stage-btn-sub-daily font-mono-tabular';
+      subDiv.textContent = `${
+        dailyClearedToday ? 'Cleared Today' : 'Random Currents'
+      } · ${multStr}× Salvage`;
+
+      btn.append(titleDiv, subDiv);
+      btn.addEventListener('click', () => onSelectLevel(3));
       stageRow.appendChild(btn);
     }
 

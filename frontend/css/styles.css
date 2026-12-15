@@ -173,6 +173,14 @@ input {
   color: #8be8f9;
 }
 
+.stage-btn-title-daily {
+  color: #e9fbf2;
+}
+
+.stage-btn-sub-daily {
+  color: #6ee7b7;
+}
+
 .title-cta-row {
   display: flex;
   flex-wrap: wrap;
@@ -1066,6 +1074,17 @@ input {
   border: 1px solid rgba(67, 201, 139, 0.32);
 }
 
+.status-multiplier-unlock {
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.375rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-align: center;
+  color: #f7d574;
+  background-color: rgba(232, 177, 62, 0.14);
+  border: 1px solid rgba(242, 193, 78, 0.45);
+}
+
 .status-logbook-unlocks {
   display: flex;
   flex-direction: column;
@@ -1454,6 +1473,17 @@ input {
   color: #49e39e;
   background-color: rgba(67, 201, 139, 0.14);
   border: 1px solid rgba(67, 201, 139, 0.45);
+  white-space: nowrap;
+}
+
+.shop-mult-badge {
+  padding: 0.42rem 0.7rem;
+  border-radius: 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #f7d574;
+  background-color: rgba(232, 177, 62, 0.14);
+  border: 1px solid rgba(242, 193, 78, 0.42);
   white-space: nowrap;
 }
 

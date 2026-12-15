@@ -33,8 +33,16 @@
     `;
   }
 
-  function createShopModal({ salvageScrap, upgrades, onBuyUpgrade, onClose }) {
+  function createShopModal({
+    salvageScrap,
+    upgrades,
+    permanentSalvageMultiplier,
+    onBuyUpgrade,
+    onClose,
+  }) {
     const normalized = CC.normalizeUpgrades(upgrades);
+    const multVal =
+      typeof permanentSalvageMultiplier === 'number' ? permanentSalvageMultiplier : 1;
 
     const backdrop = document.createElement('div');
     backdrop.className = 'shop-modal-backdrop';
@@ -69,6 +77,11 @@
     const headerActions = document.createElement('div');
     headerActions.className = 'shop-header-actions';
 
+    const multBadge = document.createElement('div');
+    multBadge.className = 'shop-mult-badge font-mono-tabular';
+    multBadge.dataset.testid = 'shop-multiplier-badge';
+    multBadge.textContent = `${multVal.toFixed(2)}× Salvage`;
+
     const balanceBadge = document.createElement('div');
     balanceBadge.className = 'shop-balance-badge font-mono-tabular';
     balanceBadge.dataset.testid = 'shop-scrap-balance';
@@ -82,7 +95,7 @@
     closeBtn.textContent = 'Done';
     closeBtn.addEventListener('click', onClose);
 
-    headerActions.append(balanceBadge, closeBtn);
+    headerActions.append(multBadge, balanceBadge, closeBtn);
     header.append(titleWrap, headerActions);
 
     const grid = document.createElement('div');

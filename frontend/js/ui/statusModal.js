@@ -6,6 +6,7 @@
       phase,
       levelIndex,
       isCustomLevel,
+      isDailyChallenge,
       customLevelName,
       snapshot,
       onResume,
@@ -16,7 +17,7 @@
       onReturnTitle,
     } = props;
 
-    const hasNextLevel = !isCustomLevel && levelIndex < CC.LEVELS.length - 1;
+    const hasNextLevel = !isCustomLevel && !isDailyChallenge && levelIndex < CC.LEVELS.length - 1;
     const levelName =
       snapshot?.levelName ??
       (isCustomLevel ? customLevelName || 'Custom Cove' : CC.LEVELS[levelIndex]?.name ?? 'Sheltered Cove');
@@ -25,26 +26,32 @@
       phase === 'paused'
         ? 'Haul Paused'
         : phase === 'victory'
-          ? isCustomLevel
-            ? 'Custom Cove Cleared'
-            : hasNextLevel
-              ? 'Barge Moored'
-              : 'Cove Mastered'
+          ? isDailyChallenge
+            ? 'Daily Tide Cleared'
+            : isCustomLevel
+              ? 'Custom Cove Cleared'
+              : hasNextLevel
+                ? 'Barge Moored'
+                : 'Cove Mastered'
           : snapshot?.defeatReason === 'tide_blocked'
             ? 'Moon-Tide Blocked Route'
             : 'Pressure Redline Blowout';
 
     const subtitle =
       phase === 'paused'
-        ? isCustomLevel
-          ? `Custom · ${levelName}`
-          : `Level ${levelIndex + 1} · ${levelName}`
+        ? isDailyChallenge
+          ? `Daily Tide · ${levelName}`
+          : isCustomLevel
+            ? `Custom · ${levelName}`
+            : `Level ${levelIndex + 1} · ${levelName}`
         : phase === 'victory'
-          ? isCustomLevel
-            ? 'Your custom tidepool capstan rig hauled the barge safely to the mooring post.'
-            : hasNextLevel
-              ? 'Anchor chains held steady. Moon-Tide Basin is now unlocked.'
-              : 'All sheltered cove barges moored safely against the moon-tide.'
+          ? isDailyChallenge
+            ? 'You conquered today’s randomized currents and secured a permanent salvage boost.'
+            : isCustomLevel
+              ? 'Your custom tidepool capstan rig hauled the barge safely to the mooring post.'
+              : hasNextLevel
+                ? 'Anchor chains held steady. Moon-Tide Basin is now unlocked.'
+                : 'All sheltered cove barges moored safely against the moon-tide.'
           : snapshot?.defeatReason === 'tide_blocked'
             ? 'Receding moon-tide eddies sealed the channel before docking.'
             : 'The central pressure gauge exceeded redline and blew a manifold seal.';
@@ -262,8 +269,20 @@
           const rewardRow = document.createElement('div');
           rewardRow.className = 'status-salvage-reward font-mono-tabular';
           rewardRow.dataset.testid = 'status-salvage-earned';
-          rewardRow.textContent = `+${snapshot.salvageEarned} Salvage Scrap Earned`;
+          const multSuffix =
+            typeof snapshot.salvageMultiplier === 'number' && snapshot.salvageMultiplier > 1
+              ? ` (${snapshot.salvageMultiplier.toFixed(2)}×)`
+              : '';
+          rewardRow.textContent = `+${snapshot.salvageEarned} Salvage Scrap Earned${multSuffix}`;
           breakdown.appendChild(rewardRow);
+        }
+
+        if (snapshot.multiplierIncreased && typeof snapshot.salvageMultiplier === 'number') {
+          const multUp = document.createElement('div');
+          multUp.className = 'status-multiplier-unlock font-mono-tabular';
+          multUp.dataset.testid = 'status-multiplier-unlock';
+          multUp.textContent = `Permanent Salvage Multiplier Increased to ${snapshot.salvageMultiplier.toFixed(2)}×!`;
+          breakdown.appendChild(multUp);
         }
 
         if (Array.isArray(snapshot.newLogbookEntries) && snapshot.newLogbookEntries.length > 0) {

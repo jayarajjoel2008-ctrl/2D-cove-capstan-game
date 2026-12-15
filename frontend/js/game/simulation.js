@@ -114,6 +114,9 @@
       currentPhase: 'calm',
       currentTimer: level.currentCalmDuration,
       currentStrength: 0,
+      currentRngState: level.currentSeed ?? 1337,
+      currentDriftMult: 1,
+      currentSurgeIntensity: 1,
       chainsWrappedCount: 0,
       hitstopTimer: 0,
       cameraTrauma: 0,
@@ -177,6 +180,15 @@
     return dx * dx + dy * dy <= 54 * 54;
   }
 
+  function nextCurrentRand(state) {
+    if (typeof CC.nextSeededRandom === 'function') {
+      const res = CC.nextSeededRandom(state.currentRngState >>> 0);
+      state.currentRngState = res.nextState;
+      return res.value;
+    }
+    return Math.random();
+  }
+
   function updateCurrentCycle(state, dt, events) {
     state.currentTimer -= dt;
     const lvl = state.level;
@@ -184,7 +196,15 @@
     if (state.currentTimer <= 0) {
       if (state.currentPhase === 'calm') {
         state.currentPhase = 'telegraph';
-        state.currentTimer = lvl.currentTelegraphDuration;
+        if (lvl.randomizedCurrents) {
+          state.currentTimer = Number((1.0 + nextCurrentRand(state) * 1.1).toFixed(2));
+          state.currentDriftMult = Number((0.82 + nextCurrentRand(state) * 0.65).toFixed(2));
+          state.currentSurgeIntensity = Number((0.85 + nextCurrentRand(state) * 0.35).toFixed(2));
+        } else {
+          state.currentTimer = lvl.currentTelegraphDuration;
+          state.currentDriftMult = 1;
+          state.currentSurgeIntensity = 1;
+        }
         events.push({
           type: 'current_telegraph',
           x: state.barge.x,
@@ -193,21 +213,37 @@
         });
       } else if (state.currentPhase === 'telegraph') {
         state.currentPhase = 'surge';
-        state.currentTimer = lvl.currentSurgeDuration;
+        if (lvl.randomizedCurrents) {
+          state.currentTimer = Number((2.6 + nextCurrentRand(state) * 2.8).toFixed(2));
+        } else {
+          state.currentTimer = lvl.currentSurgeDuration;
+        }
         events.push({
           type: 'current_surge',
           x: state.barge.x,
           y: lvl.waterLevelY,
-          intensity: 1,
+          intensity: state.currentSurgeIntensity,
         });
       } else {
         state.currentPhase = 'calm';
-        state.currentTimer = lvl.currentCalmDuration;
+        if (lvl.randomizedCurrents) {
+          state.currentTimer = Number((3.4 + nextCurrentRand(state) * 4.2).toFixed(2));
+          state.currentDriftMult = Number((0.75 + nextCurrentRand(state) * 0.5).toFixed(2));
+          state.currentSurgeIntensity = 1;
+        } else {
+          state.currentTimer = lvl.currentCalmDuration;
+          state.currentDriftMult = 1;
+          state.currentSurgeIntensity = 1;
+        }
       }
     }
 
     const targetStrength =
-      state.currentPhase === 'surge' ? 1 : state.currentPhase === 'telegraph' ? 0.45 : 0.12;
+      state.currentPhase === 'surge'
+        ? state.currentSurgeIntensity
+        : state.currentPhase === 'telegraph'
+          ? 0.45
+          : 0.12;
     state.currentStrength += (targetStrength - state.currentStrength) * Math.min(1, dt * 4.5);
   }
 
@@ -608,8 +644,9 @@
         state.barge.haulVelocity = effectiveHaulRate;
 
         const pressureRate =
-          (state.currentPhase === 'surge' ? lvl.pressureRiseSurge : lvl.pressureRiseCalm) *
-          mods.pressureRiseMult;
+          (state.currentPhase === 'surge'
+            ? lvl.pressureRiseSurge * state.currentSurgeIntensity
+            : lvl.pressureRiseCalm) * mods.pressureRiseMult;
         const pressureDelta =
           pressureRate * dt + (input.ratchetJustPressed ? 1.6 * mods.pressureRiseMult : 0);
         state.pressure = Math.min(100, state.pressure + pressureDelta);
@@ -676,11 +713,11 @@
       const anyLocked = state.capstans.some((c) => c.locked && !c.blockedByEddy);
       const holdMult = anyLocked ? lvl.pawlHoldMultiplier : 1;
       const baseDrift =
-        state.currentPhase === 'surge'
+        (state.currentPhase === 'surge'
           ? lvl.surgeDriftRate
           : state.currentPhase === 'telegraph'
             ? (lvl.calmDriftRate + lvl.surgeDriftRate) * 0.45
-            : lvl.calmDriftRate;
+            : lvl.calmDriftRate) * (state.currentDriftMult ?? 1);
       const ventSlip = p.venting ? lvl.ventSlipRate : 0;
       const totalDrift = baseDrift * holdMult + ventSlip;
       const prevProgress = state.barge.progress;
@@ -802,6 +839,8 @@
     return {
       levelIndex: state.levelIndex,
       levelName: state.level.name,
+      isDailyChallenge: Boolean(state.level.isDailyChallenge),
+      currentDriftMult: Number((state.currentDriftMult ?? 1).toFixed(2)),
       haulProgress: Math.round(state.barge.progress),
       pressure: pressureInt,
       pressureBand,

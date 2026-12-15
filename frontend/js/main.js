@@ -24,6 +24,11 @@
         const upgrades = CC.normalizeUpgrades(parsed.upgrades);
         const logbookStats = CC.normalizeLogbookStats(parsed.logbookStats);
         const unlockedAchievements = CC.normalizeUnlockedAchievements(parsed.unlockedAchievements);
+        const dailyClearedDates = Array.isArray(parsed.dailyClearedDates)
+          ? Array.from(
+              new Set(parsed.dailyClearedDates.filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)))
+            )
+          : [];
         return {
           highestUnlockedLevel:
             typeof parsed.highestUnlockedLevel === 'number'
@@ -36,6 +41,7 @@
           upgrades,
           logbookStats,
           unlockedAchievements,
+          dailyClearedDates,
         };
       }
     } catch {
@@ -50,6 +56,7 @@
       upgrades: CC.normalizeUpgrades(null),
       logbookStats: CC.normalizeLogbookStats(null),
       unlockedAchievements: [],
+      dailyClearedDates: [],
     };
   }
 
@@ -118,9 +125,12 @@
     let muted = false;
     let runSnapshot = null;
     let playingCustom = false;
+    let playingDaily = false;
     let skinMenuOpen = false;
     let shopMenuOpen = false;
     let logbookMenuOpen = false;
+    const dailyDateKey = CC.getDailyDateKey();
+    const dailyChallengeConfig = CC.createDailyChallengeConfig(dailyDateKey);
 
     let sim =
       phase === 'editor'
@@ -207,6 +217,11 @@
               highestUnlockedLevel: progress.highestUnlockedLevel,
               bestTimes: progress.bestTimes,
               savedCustomName: savedCustomDraft ? savedCustomDraft.name : null,
+              dailyChallengeName: dailyChallengeConfig.name,
+              dailyClearedToday: progress.dailyClearedDates.includes(dailyDateKey),
+              permanentSalvageMultiplier: CC.computePermanentSalvageMultiplier(
+                progress.dailyClearedDates
+              ),
               selectedSkin: progress.selectedSkin,
               salvageScrap: progress.salvageScrap,
               logbookUnlockedCount: progress.unlockedAchievements.length,
@@ -235,6 +250,9 @@
               CC.createShopModal({
                 salvageScrap: progress.salvageScrap,
                 upgrades: progress.upgrades,
+                permanentSalvageMultiplier: CC.computePermanentSalvageMultiplier(
+                  progress.dailyClearedDates
+                ),
                 onBuyUpgrade: handleBuyUpgrade,
                 onClose: handleCloseShop,
               })
@@ -330,6 +348,7 @@
               phase,
               levelIndex: selectedLevel,
               isCustomLevel: playingCustom,
+              isDailyChallenge: playingDaily,
               customLevelName: editorDraft.name,
               snapshot: runSnapshot,
               onResume: handlePauseToggle,
@@ -345,6 +364,9 @@
               CC.createShopModal({
                 salvageScrap: progress.salvageScrap,
                 upgrades: progress.upgrades,
+                permanentSalvageMultiplier: CC.computePermanentSalvageMultiplier(
+                  progress.dailyClearedDates
+                ),
                 onBuyUpgrade: handleBuyUpgrade,
                 onClose: handleCloseShop,
               })
@@ -371,7 +393,29 @@
       sim = CC.createInitialState(compiled, progress.upgrades);
       particles.clear();
       playingCustom = true;
+      playingDaily = false;
       selectedLevel = 2;
+      runSnapshot = null;
+      skinMenuOpen = false;
+      shopMenuOpen = false;
+      logbookMenuOpen = false;
+      phase = 'playing';
+      lastHudKey = '';
+      hud = CC.deriveHudSnapshot(sim);
+      renderOverlay(true);
+    }
+
+    function startDailyChallenge() {
+      sound.unlock();
+      clearInputs();
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      sim = CC.createInitialState(dailyChallengeConfig, progress.upgrades);
+      particles.clear();
+      playingCustom = false;
+      playingDaily = true;
+      selectedLevel = 3;
       runSnapshot = null;
       skinMenuOpen = false;
       shopMenuOpen = false;
@@ -388,6 +432,10 @@
         startCustomDraft(draftToRun);
         return;
       }
+      if (levelIndex === 3) {
+        startDailyChallenge();
+        return;
+      }
       sound.unlock();
       clearInputs();
       if (document.activeElement instanceof HTMLElement) {
@@ -396,6 +444,7 @@
       sim = CC.createInitialState(levelIndex, progress.upgrades);
       particles.clear();
       playingCustom = false;
+      playingDaily = false;
       selectedLevel = levelIndex;
       runSnapshot = null;
       skinMenuOpen = false;
@@ -546,9 +595,11 @@
     function handleSelectLevel(levelIndex) {
       selectedLevel = levelIndex;
       sim =
-        levelIndex === 2
-          ? buildSettledPreview(CC.compileDraftToLevelConfig(savedCustomDraft ?? editorDraft))
-          : buildSettledPreview(levelIndex);
+        levelIndex === 3
+          ? buildSettledPreview(dailyChallengeConfig)
+          : levelIndex === 2
+            ? buildSettledPreview(CC.compileDraftToLevelConfig(savedCustomDraft ?? editorDraft))
+            : buildSettledPreview(levelIndex);
       particles.clear();
       syncHudImmediate(sim);
       renderOverlay(true);
@@ -580,9 +631,11 @@
       const targetIdx = selectedLevel === 2 && !savedCustomDraft ? 0 : selectedLevel;
       selectedLevel = targetIdx;
       sim =
-        targetIdx === 2 && savedCustomDraft
-          ? buildSettledPreview(CC.compileDraftToLevelConfig(savedCustomDraft))
-          : buildSettledPreview(targetIdx);
+        targetIdx === 3
+          ? buildSettledPreview(dailyChallengeConfig)
+          : targetIdx === 2 && savedCustomDraft
+            ? buildSettledPreview(CC.compileDraftToLevelConfig(savedCustomDraft))
+            : buildSettledPreview(targetIdx);
       particles.clear();
       runSnapshot = null;
       phase = 'title';
@@ -928,7 +981,21 @@
           let nextBest = prevBest ?? null;
           let isNewBest = false;
           const runStats = CC.deriveRunStats(sim);
-          const baseReward = CC.computeRunSalvageReward(sim, runStats);
+          const prevMultiplier = CC.computePermanentSalvageMultiplier(progress.dailyClearedDates);
+          let nextDailyClearedDates = [...progress.dailyClearedDates];
+          let multiplierIncreased = false;
+          if (
+            isVictory &&
+            sim.level.isDailyChallenge &&
+            sim.level.dailyDateKey &&
+            !nextDailyClearedDates.includes(sim.level.dailyDateKey)
+          ) {
+            nextDailyClearedDates.push(sim.level.dailyDateKey);
+            multiplierIncreased = true;
+          }
+          const nextMultiplier = CC.computePermanentSalvageMultiplier(nextDailyClearedDates);
+          const activeMultiplier = multiplierIncreased ? nextMultiplier : prevMultiplier;
+          const baseReward = CC.computeRunSalvageReward(sim, runStats, activeMultiplier);
           const nextLogbookStats = CC.accumulateLogbookStats(progress.logbookStats, runStats, isVictory);
           const logbookResult = CC.evaluateLogbookUnlocks(
             nextLogbookStats,
@@ -941,10 +1008,12 @@
               nextBest = sim.elapsedTime;
               isNewBest = true;
             }
-            const nextUnlocked = Math.min(
-              CC.LEVELS.length - 1,
-              Math.max(progress.highestUnlockedLevel, sim.levelIndex + 1)
-            );
+            const nextUnlocked = sim.level.isDailyChallenge
+              ? progress.highestUnlockedLevel
+              : Math.min(
+                  CC.LEVELS.length - 1,
+                  Math.max(progress.highestUnlockedLevel, sim.levelIndex + 1)
+                );
             const nextSkins = [...progress.unlockedSkins];
             if (sim.levelIndex === 0 && !nextSkins.includes('bronze')) {
               nextSkins.push('bronze');
@@ -964,6 +1033,7 @@
               upgrades: progress.upgrades,
               logbookStats: nextLogbookStats,
               unlockedAchievements: logbookResult.allUnlocked,
+              dailyClearedDates: nextDailyClearedDates,
             };
             saveProgress(progress);
           } else {
@@ -972,6 +1042,7 @@
               salvageScrap: progress.salvageScrap + salvageEarned,
               logbookStats: nextLogbookStats,
               unlockedAchievements: logbookResult.allUnlocked,
+              dailyClearedDates: nextDailyClearedDates,
             };
             saveProgress(progress);
           }
@@ -988,6 +1059,8 @@
             bestTime: nextBest,
             isNewBest,
             salvageEarned,
+            salvageMultiplier: activeMultiplier,
+            multiplierIncreased,
             newLogbookEntries: logbookResult.newlyUnlocked,
             stats: runStats,
           };

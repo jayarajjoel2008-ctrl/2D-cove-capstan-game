@@ -74,14 +74,18 @@
     };
   }
 
-  function computeRunSalvageReward(state, stats) {
+  function computeRunSalvageReward(state, stats, permanentMultiplier = 1) {
     const haulScrap = Math.round(state.barge.progress * 0.6);
     const chainScrap = state.chainsWrappedCount * 12;
     const isVictory = state.outcome === 'victory';
-    const clearBonus = isVictory ? (state.levelIndex >= 1 ? 75 : 50) : 0;
+    const isDaily = Boolean(state.level && state.level.isDailyChallenge);
+    const clearBonus = isVictory ? (isDaily ? 85 : state.levelIndex >= 1 ? 75 : 50) : 0;
     const efficiencyBonus =
       isVictory && stats && stats.chainTensionEfficiency >= 80 ? 15 : 0;
-    return Math.max(5, haulScrap + chainScrap + clearBonus + efficiencyBonus);
+    const baseScrap = Math.max(5, haulScrap + chainScrap + clearBonus + efficiencyBonus);
+    const dailyBonusMult = isDaily ? 1.5 : 1;
+    const permMult = Math.max(1, Number.isFinite(permanentMultiplier) ? permanentMultiplier : 1);
+    return Math.max(5, Math.round(baseScrap * dailyBonusMult * permMult));
   }
 
   CC.INITIAL_SALVAGE_SCRAP = INITIAL_SALVAGE_SCRAP;
