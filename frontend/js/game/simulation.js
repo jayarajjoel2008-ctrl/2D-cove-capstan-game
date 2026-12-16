@@ -118,6 +118,16 @@
       currentRngState: level.currentSeed ?? 1337,
       currentDriftMult: 1,
       currentSurgeIntensity: 1,
+      weather: {
+        phase: 'clear',
+        timer: level.theme === 'moontide_basin' ? 5.5 : 7.5,
+        phaseDuration: level.theme === 'moontide_basin' ? 5.5 : 7.5,
+        intensity: 0,
+        sweepProgress: 0,
+        windTilt: -0.26,
+        flashAlpha: 0,
+        nextFlashTimer: 3.8,
+      },
       chainsWrappedCount: 0,
       hitstopTimer: 0,
       cameraTrauma: 0,
@@ -247,6 +257,58 @@
           ? 0.45
           : 0.12;
     state.currentStrength += (targetStrength - state.currentStrength) * Math.min(1, dt * 4.5);
+  }
+
+  function updateWeatherCycle(state, dt) {
+    const w = state.weather;
+    if (!w) return;
+    w.timer -= dt;
+    w.flashAlpha = Math.max(0, w.flashAlpha - dt * 2.4);
+
+    if (w.timer <= 0) {
+      if (w.phase === 'clear') {
+        w.phase = 'squall_in';
+        w.phaseDuration = 3.2;
+        w.timer = 3.2;
+      } else if (w.phase === 'squall_in') {
+        w.phase = 'rain';
+        w.phaseDuration = 8.5;
+        w.timer = 8.5;
+        w.nextFlashTimer = 1.6;
+      } else if (w.phase === 'rain') {
+        w.phase = 'squall_out';
+        w.phaseDuration = 3.4;
+        w.timer = 3.4;
+      } else {
+        w.phase = 'clear';
+        w.phaseDuration = 8.5;
+        w.timer = 8.5;
+      }
+    }
+
+    const frac = 1 - Math.max(0, Math.min(1, w.timer / Math.max(0.1, w.phaseDuration)));
+    let targetIntensity = 0;
+    if (w.phase === 'squall_in') {
+      w.sweepProgress = frac * 0.5;
+      targetIntensity = Math.min(1, frac * 1.15);
+    } else if (w.phase === 'rain') {
+      w.sweepProgress = 0.5;
+      targetIntensity = 0.92 + 0.08 * Math.sin(state.elapsedTime * 1.7);
+      w.nextFlashTimer -= dt;
+      if (w.nextFlashTimer <= 0) {
+        w.flashAlpha = 0.15;
+        w.nextFlashTimer = 3.4 + (Math.sin(state.elapsedTime * 7.3) * 0.5 + 0.5) * 3.0;
+      }
+    } else if (w.phase === 'squall_out') {
+      w.sweepProgress = 0.5 + frac * 0.5;
+      targetIntensity = Math.max(0, 1 - frac);
+    } else {
+      w.sweepProgress = 0;
+      targetIntensity = 0;
+    }
+
+    w.intensity += (targetIntensity - w.intensity) * Math.min(1, dt * 3.5);
+    w.windTilt = -0.25 - w.intensity * 0.09 - Math.sin(state.elapsedTime * 0.9) * 0.04;
   }
 
   function updateEddies(state, dt, events) {
@@ -580,6 +642,7 @@
     resolvePlatforms(state, prevY, events);
 
     updateCurrentCycle(state, dt, events);
+    updateWeatherCycle(state, dt);
     updateEddies(state, dt, events);
 
     const activeNearby = findNearbyCapstan(state);

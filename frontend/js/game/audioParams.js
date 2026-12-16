@@ -91,7 +91,22 @@
     };
   }
 
+  function computeRainBedParams(weatherIntensity, isPlaying) {
+    if (!isPlaying) {
+      return { gain: 0, filterHz: 2400 };
+    }
+    const w = clamp01(weatherIntensity);
+    if (w <= 0.01) {
+      return { gain: 0, filterHz: 2400 };
+    }
+    return {
+      gain: Number((0.008 + Math.pow(w, 1.1) * 0.052).toFixed(4)),
+      filterHz: Math.round(2100 + w * 1700),
+    };
+  }
+
   CC.computeRatchetVoiceParams = computeRatchetVoiceParams;
   CC.computeSteamVentParams = computeSteamVentParams;
   CC.computeTideSurgeParams = computeTideSurgeParams;
+  CC.computeRainBedParams = computeRainBedParams;
 })();

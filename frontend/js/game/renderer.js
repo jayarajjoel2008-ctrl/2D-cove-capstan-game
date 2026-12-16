@@ -66,6 +66,10 @@
     drawWaterFront(ctx, state, t, isMoon);
     particles.render(ctx);
 
+    if (!opts.isTitleScreen && !opts.editorOverlay && state.weather && state.weather.intensity > 0.015) {
+      drawWeatherOverlay(ctx, state, t, isMoon);
+    }
+
     if (!opts.isTitleScreen && !opts.editorOverlay && state.pressure >= 78) {
       const dangerRatio = Math.min(1, (state.pressure - 78) / 22);
       const pulse = 0.75 + Math.sin(t * 10) * 0.25;
@@ -1375,6 +1379,115 @@
       else ctx.lineTo(x, wy + wave + wakeRipple);
     }
     ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawWeatherOverlay(ctx, state, t, isMoon) {
+    const { level, weather } = state;
+    const w = level.worldWidth;
+    const h = level.worldHeight;
+    const wy = level.waterLevelY + 12;
+    const intensity = Math.max(0, Math.min(1, weather.intensity));
+    const sweep = weather.sweepProgress || 0;
+    const tilt = weather.windTilt || -0.26;
+
+    // Horizontal sweeping curtain bounds [leftEdge..rightEdge]
+    let curtainLeft = -160;
+    let curtainRight = w + 160;
+    if (weather.phase === 'squall_in') {
+      const p = Math.min(1, sweep / 0.5);
+      curtainRight = -120 + p * (w + 280);
+    } else if (weather.phase === 'squall_out') {
+      const p = Math.max(0, (sweep - 0.5) / 0.5);
+      curtainLeft = -120 + p * (w + 280);
+    }
+
+    const fadeMargin = 220;
+    function getCurtainAlpha(x) {
+      if (x < curtainLeft - fadeMargin || x > curtainRight + fadeMargin) return 0;
+      let a = 1;
+      if (x < curtainLeft + fadeMargin) {
+        a = Math.min(a, Math.max(0, (x - (curtainLeft - fadeMargin)) / (fadeMargin * 2)));
+      }
+      if (x > curtainRight - fadeMargin) {
+        a = Math.min(a, Math.max(0, ((curtainRight + fadeMargin) - x) / (fadeMargin * 2)));
+      }
+      return a;
+    }
+
+    ctx.save();
+
+    // 1. Atmospheric sweeping rain mist veil
+    const veilAlpha = (isMoon ? 0.14 : 0.18) * intensity;
+    const veilGrad = ctx.createLinearGradient(
+      Math.max(0, curtainLeft - 120),
+      0,
+      Math.min(w, curtainRight + 120),
+      0
+    );
+    veilGrad.addColorStop(0, 'rgba(14, 34, 48, 0)');
+    veilGrad.addColorStop(0.18, `rgba(14, 34, 48, ${veilAlpha.toFixed(3)})`);
+    veilGrad.addColorStop(0.82, `rgba(14, 34, 48, ${veilAlpha.toFixed(3)})`);
+    veilGrad.addColorStop(1, 'rgba(14, 34, 48, 0)');
+    ctx.fillStyle = veilGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle upper-sky coastal lightning shimmer during peak squall
+    if (weather.flashAlpha > 0.005) {
+      const flashGrad = ctx.createLinearGradient(0, 0, 0, wy * 0.75);
+      flashGrad.addColorStop(0, `rgba(220, 242, 255, ${weather.flashAlpha.toFixed(3)})`);
+      flashGrad.addColorStop(1, 'rgba(220, 242, 255, 0)');
+      ctx.fillStyle = flashGrad;
+      ctx.fillRect(0, 0, w, wy * 0.75);
+    }
+
+    // 2. Two-layer angled rain streaks (far fine mist + near crisp droplets)
+    const streakCount = Math.round(32 + intensity * 68);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < streakCount; i++) {
+      const isNear = i % 3 === 0;
+      const speed = isNear ? 760 + (i % 5) * 45 : 540 + (i % 4) * 35;
+      const len = isNear ? 24 + intensity * 12 : 14 + intensity * 8;
+      const seedX = (i * 197.3 + (i % 7) * 53) % (w + 260);
+      const seedY = (i * 113.7) % (wy + 80);
+
+      const fallY = (seedY + t * speed) % (wy + 40);
+      const driftX = (seedX + t * speed * tilt) % (w + 260);
+      const rx = driftX < -60 ? driftX + w + 260 : driftX;
+      const mask = getCurtainAlpha(rx);
+      if (mask <= 0.04) continue;
+
+      const alpha = (isNear ? 0.36 : 0.19) * intensity * mask;
+      ctx.strokeStyle = isMoon
+        ? `rgba(176, 224, 244, ${alpha.toFixed(3)})`
+        : `rgba(228, 246, 252, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = isNear ? 1.5 : 1.0;
+      ctx.beginPath();
+      ctx.moveTo(rx, fallY - len);
+      ctx.lineTo(rx + len * tilt, fallY);
+      ctx.stroke();
+    }
+
+    // 3. Waterline raindrop splash rings & micro-beads inside the active curtain
+    const splashCount = Math.round(8 + intensity * 18);
+    for (let s = 0; s < splashCount; s++) {
+      const cycle = (t * 2.6 + s * 0.37) % 1;
+      const sx = ((s * 173 + Math.floor(t * 2.6 + s * 0.37) * 97) % (w - 80)) + 40;
+      const mask = getCurtainAlpha(sx);
+      if (mask <= 0.08) continue;
+
+      const sy = wy + 2 + (s % 4) * 5;
+      const radius = 2 + cycle * 9;
+      const alpha = (1 - cycle) * 0.42 * intensity * mask;
+      ctx.strokeStyle = isMoon
+        ? `rgba(176, 232, 248, ${alpha.toFixed(3)})`
+        : `rgba(236, 250, 252, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, radius * 1.4, radius * 0.38, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     ctx.restore();
   }
 

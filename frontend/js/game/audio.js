@@ -52,6 +52,7 @@
       this.beds.whistleGain.gain.setTargetAtTime(0, now, 0.04);
       this.beds.steamReverbSend.gain.setTargetAtTime(0, now, 0.04);
       this.beds.reverbReturnGain.gain.setTargetAtTime(0, now, 0.05);
+      this.beds.rainGain.gain.setTargetAtTime(0, now, 0.06);
       this.wasVenting = false;
     }
 
@@ -111,6 +112,14 @@
       this.beds.steamReverbSend.gain.setTargetAtTime(steam.reverbSendGain, now, 0.08);
       this.beds.reverbToneFilter.frequency.setTargetAtTime(steam.reverbFilterHz, now, 0.08);
       this.beds.reverbReturnGain.gain.setTargetAtTime(activePlay ? 0.85 : 0, now, 0.05);
+
+      const weatherIntensity = state.weather ? state.weather.intensity : 0;
+      const rain =
+        typeof CC.computeRainBedParams === 'function'
+          ? CC.computeRainBedParams(weatherIntensity, activePlay)
+          : { gain: 0, filterHz: 2400 };
+      this.beds.rainFilter.frequency.setTargetAtTime(rain.filterHz, now, 0.14);
+      this.beds.rainGain.gain.setTargetAtTime(rain.gain, now, 0.14);
     }
 
     playEvents(events, state) {
@@ -329,6 +338,19 @@
       burstReverbSend.gain.setValueAtTime(0.42, ctx.currentTime);
       burstReverbSend.connect(reverbConvolver);
 
+      // Coastal rain patter bed reusing white-noise buffer source
+      const rainFilter = ctx.createBiquadFilter();
+      rainFilter.type = 'bandpass';
+      rainFilter.frequency.setValueAtTime(2400, ctx.currentTime);
+      rainFilter.Q.setValueAtTime(0.65, ctx.currentTime);
+
+      const rainGain = ctx.createGain();
+      rainGain.gain.setValueAtTime(0, ctx.currentTime);
+
+      foamSrc.connect(rainFilter);
+      rainFilter.connect(rainGain);
+      rainGain.connect(this.compressor);
+
       surfSrc.start();
       foamSrc.start();
       steamSrc.start();
@@ -354,6 +376,8 @@
         reverbReturnGain,
         steamReverbSend,
         burstReverbSend,
+        rainFilter,
+        rainGain,
       };
     }
 
