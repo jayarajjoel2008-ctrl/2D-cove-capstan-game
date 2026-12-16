@@ -74,6 +74,25 @@
     return CAPSTAN_SKINS.find((s) => s.id === skinId) ?? CAPSTAN_SKINS[0];
   }
 
+  const CREST_WATERMARK_PATH = './assets/brass-crest-emblem.jpg';
+
+  function normalizeCrestWatermark(raw) {
+    const validPlacements = new Set(['center', 'corner', 'seal']);
+    const validFinishes = new Set(['match', 'brass', 'bronze', 'iron']);
+    const enabled = raw && typeof raw.enabled === 'boolean' ? raw.enabled : true;
+    const placement =
+      raw && validPlacements.has(raw.placement) ? raw.placement : 'center';
+    const finish = raw && validFinishes.has(raw.finish) ? raw.finish : 'match';
+    const rawOpacity = raw ? Number(raw.opacity) : 0.2;
+    const opacity = Number.isFinite(rawOpacity)
+      ? Math.max(0.06, Math.min(0.4, Number(rawOpacity.toFixed(2))))
+      : 0.2;
+
+    return { enabled, placement, finish, opacity };
+  }
+
   CC.CAPSTAN_SKINS = CAPSTAN_SKINS;
   CC.getCapstanSkin = getCapstanSkin;
+  CC.CREST_WATERMARK_PATH = CREST_WATERMARK_PATH;
+  CC.normalizeCrestWatermark = normalizeCrestWatermark;
 })();
