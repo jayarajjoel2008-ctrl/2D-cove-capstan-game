@@ -15,6 +15,9 @@
       dailyChallengeName,
       dailyClearedToday,
       permanentSalvageMultiplier,
+      dailyStreak,
+      dailyStreakMultiplier,
+      totalSalvageMultiplier,
       selectedSkin,
       salvageScrap,
       logbookUnlockedCount,
@@ -134,13 +137,21 @@
 
     if (dailyChallengeName) {
       const active = selectedLevel === 3;
-      const multStr =
-        typeof permanentSalvageMultiplier === 'number'
-          ? permanentSalvageMultiplier.toFixed(2)
-          : '1.00';
+      const permMult =
+        typeof permanentSalvageMultiplier === 'number' ? permanentSalvageMultiplier : 1;
+      const streakDays = typeof dailyStreak === 'number' ? dailyStreak : 0;
+      const streakMult =
+        typeof dailyStreakMultiplier === 'number' ? dailyStreakMultiplier : 1;
+      const totalMult =
+        typeof totalSalvageMultiplier === 'number'
+          ? totalSalvageMultiplier
+          : Number((permMult * streakMult).toFixed(2));
+      const totalMultStr = totalMult.toFixed(2);
+      const streakMultStr = streakMult.toFixed(2);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.testid = 'daily-challenge-btn';
+      btn.dataset.streak = String(streakDays);
       btn.className = 'stage-btn stage-btn-daily';
       btn.setAttribute('aria-label', `Select Daily Tide Challenge: ${dailyChallengeName}`);
       btn.style.backgroundColor = active
@@ -156,9 +167,18 @@
 
       const subDiv = document.createElement('div');
       subDiv.className = 'stage-btn-sub stage-btn-sub-daily font-mono-tabular';
-      subDiv.textContent = `${
-        dailyClearedToday ? 'Cleared Today' : 'Random Currents'
-      } · ${multStr}× Salvage`;
+      subDiv.dataset.testid = 'daily-challenge-sub';
+      if (streakDays >= 2) {
+        subDiv.textContent = `${streakDays}d Streak (${streakMultStr}×) · ${totalMultStr}× Salvage`;
+      } else if (streakDays === 1) {
+        subDiv.textContent = `${
+          dailyClearedToday ? 'Cleared Today' : 'Keep Streak'
+        } · 1d Streak · ${totalMultStr}× Salvage`;
+      } else {
+        subDiv.textContent = `${
+          dailyClearedToday ? 'Cleared Today' : 'Random Currents'
+        } · ${totalMultStr}× Salvage`;
+      }
 
       btn.append(titleDiv, subDiv);
       btn.addEventListener('click', () => onSelectLevel(3));

@@ -214,6 +214,10 @@
           activeOverlayPhase = 'title';
           gameHudInstance = null;
           editorHudInstance = null;
+          const salvageMultInfo = CC.computeSalvageMultiplierBreakdown(
+            progress.dailyClearedDates,
+            dailyDateKey
+          );
           const nodes = [
             CC.createTitleOverlay({
               selectedLevel,
@@ -222,9 +226,10 @@
               savedCustomName: savedCustomDraft ? savedCustomDraft.name : null,
               dailyChallengeName: dailyChallengeConfig.name,
               dailyClearedToday: progress.dailyClearedDates.includes(dailyDateKey),
-              permanentSalvageMultiplier: CC.computePermanentSalvageMultiplier(
-                progress.dailyClearedDates
-              ),
+              permanentSalvageMultiplier: salvageMultInfo.permanentMultiplier,
+              dailyStreak: salvageMultInfo.streakDays,
+              dailyStreakMultiplier: salvageMultInfo.streakMultiplier,
+              totalSalvageMultiplier: salvageMultInfo.totalMultiplier,
               selectedSkin: progress.selectedSkin,
               salvageScrap: progress.salvageScrap,
               logbookUnlockedCount: progress.unlockedAchievements.length,
@@ -255,9 +260,10 @@
               CC.createShopModal({
                 salvageScrap: progress.salvageScrap,
                 upgrades: progress.upgrades,
-                permanentSalvageMultiplier: CC.computePermanentSalvageMultiplier(
-                  progress.dailyClearedDates
-                ),
+                permanentSalvageMultiplier: salvageMultInfo.permanentMultiplier,
+                dailyStreak: salvageMultInfo.streakDays,
+                dailyStreakMultiplier: salvageMultInfo.streakMultiplier,
+                totalSalvageMultiplier: salvageMultInfo.totalMultiplier,
                 onBuyUpgrade: handleBuyUpgrade,
                 onClose: handleCloseShop,
               })
@@ -365,13 +371,18 @@
             }),
           ];
           if (shopMenuOpen) {
+            const salvageMultInfo = CC.computeSalvageMultiplierBreakdown(
+              progress.dailyClearedDates,
+              dailyDateKey
+            );
             nodes.push(
               CC.createShopModal({
                 salvageScrap: progress.salvageScrap,
                 upgrades: progress.upgrades,
-                permanentSalvageMultiplier: CC.computePermanentSalvageMultiplier(
-                  progress.dailyClearedDates
-                ),
+                permanentSalvageMultiplier: salvageMultInfo.permanentMultiplier,
+                dailyStreak: salvageMultInfo.streakDays,
+                dailyStreakMultiplier: salvageMultInfo.streakMultiplier,
+                totalSalvageMultiplier: salvageMultInfo.totalMultiplier,
                 onBuyUpgrade: handleBuyUpgrade,
                 onClose: handleCloseShop,
               })
@@ -1003,7 +1014,11 @@
           let nextBest = prevBest ?? null;
           let isNewBest = false;
           const runStats = CC.deriveRunStats(sim);
-          const prevMultiplier = CC.computePermanentSalvageMultiplier(progress.dailyClearedDates);
+          const dailyRefKey = sim.level.dailyDateKey || dailyDateKey;
+          const prevMultInfo = CC.computeSalvageMultiplierBreakdown(
+            progress.dailyClearedDates,
+            dailyRefKey
+          );
           let nextDailyClearedDates = [...progress.dailyClearedDates];
           let multiplierIncreased = false;
           if (
@@ -1015,9 +1030,20 @@
             nextDailyClearedDates.push(sim.level.dailyDateKey);
             multiplierIncreased = true;
           }
-          const nextMultiplier = CC.computePermanentSalvageMultiplier(nextDailyClearedDates);
-          const activeMultiplier = multiplierIncreased ? nextMultiplier : prevMultiplier;
-          const baseReward = CC.computeRunSalvageReward(sim, runStats, activeMultiplier);
+          const nextMultInfo = CC.computeSalvageMultiplierBreakdown(
+            nextDailyClearedDates,
+            dailyRefKey
+          );
+          const activeMultInfo = multiplierIncreased ? nextMultInfo : prevMultInfo;
+          const streakIncreased = nextMultInfo.streakDays > prevMultInfo.streakDays;
+          const streakMultiplierIncreased =
+            nextMultInfo.streakMultiplier > prevMultInfo.streakMultiplier;
+          const baseReward = CC.computeRunSalvageReward(
+            sim,
+            runStats,
+            activeMultInfo.permanentMultiplier,
+            activeMultInfo.streakMultiplier
+          );
           const nextLogbookStats = CC.accumulateLogbookStats(progress.logbookStats, runStats, isVictory);
           const logbookResult = CC.evaluateLogbookUnlocks(
             nextLogbookStats,
@@ -1082,8 +1108,13 @@
             bestTime: nextBest,
             isNewBest,
             salvageEarned,
-            salvageMultiplier: activeMultiplier,
+            salvageMultiplier: activeMultInfo.totalMultiplier,
+            permanentSalvageMultiplier: activeMultInfo.permanentMultiplier,
+            streakMultiplier: activeMultInfo.streakMultiplier,
+            dailyStreak: activeMultInfo.streakDays,
             multiplierIncreased,
+            streakIncreased,
+            streakMultiplierIncreased,
             newLogbookEntries: logbookResult.newlyUnlocked,
             stats: runStats,
           };

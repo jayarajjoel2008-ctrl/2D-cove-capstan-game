@@ -37,12 +37,22 @@
     salvageScrap,
     upgrades,
     permanentSalvageMultiplier,
+    dailyStreak,
+    dailyStreakMultiplier,
+    totalSalvageMultiplier,
     onBuyUpgrade,
     onClose,
   }) {
     const normalized = CC.normalizeUpgrades(upgrades);
-    const multVal =
+    const permMult =
       typeof permanentSalvageMultiplier === 'number' ? permanentSalvageMultiplier : 1;
+    const streakDays = typeof dailyStreak === 'number' ? dailyStreak : 0;
+    const streakMult =
+      typeof dailyStreakMultiplier === 'number' ? dailyStreakMultiplier : 1;
+    const multVal =
+      typeof totalSalvageMultiplier === 'number'
+        ? totalSalvageMultiplier
+        : Number((permMult * streakMult).toFixed(2));
 
     const backdrop = document.createElement('div');
     backdrop.className = 'shop-modal-backdrop';
@@ -82,6 +92,16 @@
     multBadge.dataset.testid = 'shop-multiplier-badge';
     multBadge.textContent = `${multVal.toFixed(2)}× Salvage`;
 
+    headerActions.appendChild(multBadge);
+
+    if (streakDays > 0) {
+      const streakBadge = document.createElement('div');
+      streakBadge.className = 'shop-streak-badge font-mono-tabular';
+      streakBadge.dataset.testid = 'shop-streak-badge';
+      streakBadge.textContent = `${streakDays}d Streak · ${streakMult.toFixed(2)}×`;
+      headerActions.appendChild(streakBadge);
+    }
+
     const balanceBadge = document.createElement('div');
     balanceBadge.className = 'shop-balance-badge font-mono-tabular';
     balanceBadge.dataset.testid = 'shop-scrap-balance';
@@ -95,7 +115,7 @@
     closeBtn.textContent = 'Done';
     closeBtn.addEventListener('click', onClose);
 
-    headerActions.append(multBadge, balanceBadge, closeBtn);
+    headerActions.append(balanceBadge, closeBtn);
     header.append(titleWrap, headerActions);
 
     const grid = document.createElement('div');

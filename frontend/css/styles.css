@@ -1114,6 +1114,17 @@ input {
   border: 1px solid rgba(242, 193, 78, 0.45);
 }
 
+.status-streak-unlock {
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.375rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-align: center;
+  color: #8be8f9;
+  background-color: rgba(107, 209, 222, 0.14);
+  border: 1px solid rgba(107, 209, 222, 0.42);
+}
+
 .status-logbook-unlocks {
   display: flex;
   flex-direction: column;
@@ -1678,6 +1689,7 @@ input {
 
 .shop-header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
   flex-shrink: 0;
@@ -1702,6 +1714,17 @@ input {
   color: #f7d574;
   background-color: rgba(232, 177, 62, 0.14);
   border: 1px solid rgba(242, 193, 78, 0.42);
+  white-space: nowrap;
+}
+
+.shop-streak-badge {
+  padding: 0.42rem 0.7rem;
+  border-radius: 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #8be8f9;
+  background-color: rgba(107, 209, 222, 0.14);
+  border: 1px solid rgba(107, 209, 222, 0.42);
   white-space: nowrap;
 }
 

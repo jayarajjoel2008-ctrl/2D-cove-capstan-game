@@ -11,10 +11,40 @@
     'Tempest Mooring',
   ];
 
+  const MAX_STREAK_BONUS_STEPS = 10;
+  const STREAK_STEP_BONUS = 0.1;
+
   function getDailyDateKey(date = new Date()) {
     const y = date.getFullYear();
     const m = String(date.getMonth() + 1).padStart(2, '0');
     const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function parseDateKeyUTC(dateKey) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateKey || ''));
+    if (!match) return null;
+    const year = Number(match[1]);
+    const month = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    const dt = new Date(Date.UTC(year, month, day));
+    if (
+      dt.getUTCFullYear() !== year ||
+      dt.getUTCMonth() !== month ||
+      dt.getUTCDate() !== day
+    ) {
+      return null;
+    }
+    return dt;
+  }
+
+  function shiftDailyDateKey(dateKey, deltaDays) {
+    const dt = parseDateKeyUTC(dateKey);
+    if (!dt) return null;
+    dt.setUTCDate(dt.getUTCDate() + deltaDays);
+    const y = dt.getUTCFullYear();
+    const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(dt.getUTCDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
   }
 
@@ -131,8 +161,60 @@
     return Number((1 + Math.min(10, Math.max(0, count)) * 0.15).toFixed(2));
   }
 
+  function computeDailyStreak(dailyClearedDates, referenceDateKey = getDailyDateKey()) {
+    if (!Array.isArray(dailyClearedDates) || dailyClearedDates.length === 0) return 0;
+    if (!parseDateKeyUTC(referenceDateKey)) return 0;
+
+    const clearedSet = new Set(
+      dailyClearedDates.filter((d) => typeof d === 'string' && parseDateKeyUTC(d) !== null)
+    );
+    const yesterdayKey = shiftDailyDateKey(referenceDateKey, -1);
+    let cursor = clearedSet.has(referenceDateKey)
+      ? referenceDateKey
+      : yesterdayKey && clearedSet.has(yesterdayKey)
+        ? yesterdayKey
+        : null;
+
+    if (!cursor) return 0;
+
+    let streak = 0;
+    while (cursor && clearedSet.has(cursor) && streak < clearedSet.size) {
+      streak += 1;
+      cursor = shiftDailyDateKey(cursor, -1);
+    }
+    return streak;
+  }
+
+  function computeDailyStreakMultiplier(streakDays) {
+    const validDays = Number.isFinite(streakDays) ? Math.max(0, Math.floor(streakDays)) : 0;
+    const bonusDays = Math.min(MAX_STREAK_BONUS_STEPS, Math.max(0, validDays - 1));
+    return Number((1 + bonusDays * STREAK_STEP_BONUS).toFixed(2));
+  }
+
+  function computeSalvageMultiplierBreakdown(
+    dailyClearedDates,
+    referenceDateKey = getDailyDateKey()
+  ) {
+    const permanentMultiplier = computePermanentSalvageMultiplier(dailyClearedDates);
+    const streakDays = computeDailyStreak(dailyClearedDates, referenceDateKey);
+    const streakMultiplier = computeDailyStreakMultiplier(streakDays);
+    const totalMultiplier = Number((permanentMultiplier * streakMultiplier).toFixed(2));
+    return {
+      permanentMultiplier,
+      streakDays,
+      streakMultiplier,
+      totalMultiplier,
+    };
+  }
+
+  CC.MAX_STREAK_BONUS_STEPS = MAX_STREAK_BONUS_STEPS;
+  CC.STREAK_STEP_BONUS = STREAK_STEP_BONUS;
   CC.getDailyDateKey = getDailyDateKey;
+  CC.shiftDailyDateKey = shiftDailyDateKey;
   CC.nextSeededRandom = nextSeededRandom;
   CC.createDailyChallengeConfig = createDailyChallengeConfig;
   CC.computePermanentSalvageMultiplier = computePermanentSalvageMultiplier;
+  CC.computeDailyStreak = computeDailyStreak;
+  CC.computeDailyStreakMultiplier = computeDailyStreakMultiplier;
+  CC.computeSalvageMultiplierBreakdown = computeSalvageMultiplierBreakdown;
 })();

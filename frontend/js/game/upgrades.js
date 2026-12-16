@@ -74,7 +74,12 @@
     };
   }
 
-  function computeRunSalvageReward(state, stats, permanentMultiplier = 1) {
+  function computeRunSalvageReward(
+    state,
+    stats,
+    permanentMultiplier = 1,
+    streakMultiplier = 1
+  ) {
     const haulScrap = Math.round(state.barge.progress * 0.6);
     const chainScrap = state.chainsWrappedCount * 12;
     const isVictory = state.outcome === 'victory';
@@ -85,7 +90,8 @@
     const baseScrap = Math.max(5, haulScrap + chainScrap + clearBonus + efficiencyBonus);
     const dailyBonusMult = isDaily ? 1.5 : 1;
     const permMult = Math.max(1, Number.isFinite(permanentMultiplier) ? permanentMultiplier : 1);
-    return Math.max(5, Math.round(baseScrap * dailyBonusMult * permMult));
+    const strkMult = Math.max(1, Number.isFinite(streakMultiplier) ? streakMultiplier : 1);
+    return Math.max(5, Math.round(baseScrap * dailyBonusMult * permMult * strkMult));
   }
 
   CC.INITIAL_SALVAGE_SCRAP = INITIAL_SALVAGE_SCRAP;

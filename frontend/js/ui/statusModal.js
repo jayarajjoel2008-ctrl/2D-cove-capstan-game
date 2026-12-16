@@ -269,20 +269,50 @@
           const rewardRow = document.createElement('div');
           rewardRow.className = 'status-salvage-reward font-mono-tabular';
           rewardRow.dataset.testid = 'status-salvage-earned';
-          const multSuffix =
-            typeof snapshot.salvageMultiplier === 'number' && snapshot.salvageMultiplier > 1
-              ? ` (${snapshot.salvageMultiplier.toFixed(2)}×)`
-              : '';
+          const totalMult =
+            typeof snapshot.salvageMultiplier === 'number' ? snapshot.salvageMultiplier : 1;
+          const permMult =
+            typeof snapshot.permanentSalvageMultiplier === 'number'
+              ? snapshot.permanentSalvageMultiplier
+              : totalMult;
+          const streakMult =
+            typeof snapshot.streakMultiplier === 'number' ? snapshot.streakMultiplier : 1;
+          let multSuffix = '';
+          if (totalMult > 1) {
+            multSuffix =
+              streakMult > 1
+                ? ` (${totalMult.toFixed(2)}× · ${permMult.toFixed(2)}× Perm · ${streakMult.toFixed(2)}× Streak)`
+                : ` (${totalMult.toFixed(2)}×)`;
+          }
           rewardRow.textContent = `+${snapshot.salvageEarned} Salvage Scrap Earned${multSuffix}`;
           breakdown.appendChild(rewardRow);
         }
 
-        if (snapshot.multiplierIncreased && typeof snapshot.salvageMultiplier === 'number') {
-          const multUp = document.createElement('div');
-          multUp.className = 'status-multiplier-unlock font-mono-tabular';
-          multUp.dataset.testid = 'status-multiplier-unlock';
-          multUp.textContent = `Permanent Salvage Multiplier Increased to ${snapshot.salvageMultiplier.toFixed(2)}×!`;
-          breakdown.appendChild(multUp);
+        if (snapshot.multiplierIncreased) {
+          const permMult =
+            typeof snapshot.permanentSalvageMultiplier === 'number'
+              ? snapshot.permanentSalvageMultiplier
+              : snapshot.salvageMultiplier;
+          if (typeof permMult === 'number') {
+            const multUp = document.createElement('div');
+            multUp.className = 'status-multiplier-unlock font-mono-tabular';
+            multUp.dataset.testid = 'status-multiplier-unlock';
+            multUp.textContent = `Permanent Salvage Multiplier Increased to ${permMult.toFixed(2)}×!`;
+            breakdown.appendChild(multUp);
+          }
+        }
+
+        if (snapshot.streakIncreased && typeof snapshot.dailyStreak === 'number') {
+          const streakMult =
+            typeof snapshot.streakMultiplier === 'number' ? snapshot.streakMultiplier : 1;
+          const streakCallout = document.createElement('div');
+          streakCallout.className = 'status-streak-unlock font-mono-tabular';
+          streakCallout.dataset.testid = 'status-streak-unlock';
+          streakCallout.textContent =
+            snapshot.dailyStreak >= 2
+              ? `${snapshot.dailyStreak}-Day Daily Streak! ${streakMult.toFixed(2)}× Streak Salvage Bonus Active!`
+              : 'Daily Streak Started (1 Day) — Clear tomorrow for 1.10× Streak Bonus!';
+          breakdown.appendChild(streakCallout);
         }
 
         if (Array.isArray(snapshot.newLogbookEntries) && snapshot.newLogbookEntries.length > 0) {
