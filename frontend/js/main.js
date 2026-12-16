@@ -179,7 +179,7 @@
 
     function syncHudImmediate(state) {
       const next = CC.deriveHudSnapshot(state);
-      const key = `${next.levelIndex}|${next.levelName}|${next.haulProgress}|${next.pressure}|${next.pressureBand}|${next.currentPhase}|${next.tideRemaining}|${next.lockedCapstans}|${next.activePrompt}|${next.venting}`;
+      const key = `${next.levelIndex}|${next.levelName}|${next.isDailyChallenge}|${next.currentDriftMult}|${next.haulProgress}|${next.pressure}|${next.pressureBand}|${next.maxChainStrain}|${next.chainSnapWarning}|${next.currentPhase}|${next.tideRemaining}|${next.lockedCapstans}|${next.activePrompt}|${next.venting}`;
       if (key !== lastHudKey) {
         lastHudKey = key;
         hud = next;

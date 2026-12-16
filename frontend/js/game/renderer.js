@@ -639,22 +639,46 @@
         continue;
       }
 
+      const strain = cap.chainStrain || 0;
+      const nearSnap = strain >= 90;
+      const snapRatio = nearSnap ? Math.min(1, (strain - 90) / 10) : 0;
+      const snapPulse = nearSnap ? 0.5 + 0.5 * Math.sin(t * (28 + snapRatio * 18)) : 0;
+
       const tension = isActive ? 1 : cap.locked ? 0.9 : 0.55;
-      const sag = (1 - tension) * 65 + (isActive ? Math.sin(t * 26) * 2.5 : 0);
+      const sag =
+        (1 - tension) * 65 +
+        (nearSnap
+          ? Math.sin(t * 58) * (3 + snapRatio * 4)
+          : isActive
+            ? Math.sin(t * 26) * 2.5
+            : 0);
       const midX = (startX + bowX) * 0.5;
       const midY = (startY + bowY) * 0.5 + sag;
 
       ctx.save();
-      ctx.strokeStyle = '#1B2328';
-      ctx.lineWidth = 6.5;
+      if (nearSnap) {
+        ctx.strokeStyle = `rgba(255, 76, 58, ${(0.24 + 0.48 * snapPulse).toFixed(3)})`;
+        ctx.lineWidth = 11 + snapPulse * 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.quadraticCurveTo(midX, midY, bowX, bowY);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = nearSnap ? '#3B0E0B' : '#1B2328';
+      ctx.lineWidth = nearSnap ? 7.5 : 6.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(startX, startY);
       ctx.quadraticCurveTo(midX, midY, bowX, bowY);
       ctx.stroke();
 
-      const linkColor =
-        isActive && pressure >= 80
+      const linkColor = nearSnap
+        ? snapPulse > 0.55
+          ? '#FFE08A'
+          : '#FF4438'
+        : isActive && pressure >= 80
           ? '#E35749'
           : isActive
             ? '#F2C14E'
@@ -663,13 +687,33 @@
               : '#8E9CA3';
 
       ctx.strokeStyle = linkColor;
-      ctx.lineWidth = 3.2;
+      ctx.lineWidth = nearSnap ? 3.8 + snapPulse * 0.8 : 3.2;
       ctx.setLineDash([8, 6]);
       ctx.lineDashOffset = isActive ? -t * 95 : 0;
       ctx.beginPath();
       ctx.moveTo(startX, startY);
       ctx.quadraticCurveTo(midX, midY, bowX, bowY);
       ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (nearSnap) {
+        const labelX = (startX + 2 * midX + bowX) * 0.25;
+        const labelY = (startY + 2 * midY + bowY) * 0.25 - 18;
+        const tag = `NEAR SNAP ${Math.round(strain)}%`;
+        ctx.font = '700 10px "IBM Plex Mono", monospace';
+        const tw = ctx.measureText(tag).width + 14;
+        ctx.fillStyle = `rgba(38, 12, 12, ${(0.82 + 0.16 * snapPulse).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.roundRect(labelX - tw * 0.5, labelY - 11, tw, 17, 4);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(255, 92, 74, ${(0.65 + 0.35 * snapPulse).toFixed(2)})`;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.fillStyle = snapPulse > 0.55 ? '#FFE394' : '#FF857A';
+        ctx.textAlign = 'center';
+        ctx.fillText(tag, labelX, labelY + 1);
+      }
+
       ctx.restore();
     }
   }

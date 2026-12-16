@@ -61,7 +61,12 @@
     tideTimerEl.dataset.testid = 'hud-tide-timer';
     statusLine.append(currentSpanEl, tideTimerEl);
 
-    haulCard.append(haulHeader, haulTrack, statusLine);
+    const chainWarningEl = document.createElement('div');
+    chainWarningEl.className = 'hud-chain-warning font-mono-tabular';
+    chainWarningEl.dataset.testid = 'hud-chain-warning';
+    chainWarningEl.hidden = true;
+
+    haulCard.append(haulHeader, haulTrack, statusLine, chainWarningEl);
 
     // Top-Center Cluster: Central Pressure Gauge (Redline Critical Readout)
     const pressureGaugeEl = document.createElement('div');
@@ -390,6 +395,13 @@
         tideTimerEl.style.color = hud.tideRemaining <= 20 ? '#E45245' : '#A9DCE8';
       } else {
         tideTimerEl.hidden = true;
+      }
+
+      const chainWarn = Boolean(hud.chainSnapWarning);
+      haulCard.classList.toggle('chain-strain-pulsing', chainWarn);
+      chainWarningEl.hidden = !chainWarn;
+      if (chainWarn) {
+        chainWarningEl.textContent = `CHAIN NEAR SNAP · ${hud.maxChainStrain}%`;
       }
 
       const pressurePulse = CC.computePressurePulseMetrics(hud.pressure, hud.venting);

@@ -196,6 +196,13 @@
           case 'eddy_hit':
             this._burst('eddy', ev.x, ev.y, 20, 220, -150, 0.55, 4.5, '#7de1f2', 320);
             break;
+          case 'chain_strain_alarm':
+            this._burst('spark', ev.x, ev.y, 10, 190, -110, 0.36, 3.4, '#ff6854', 360);
+            break;
+          case 'chain_snap':
+            this._burst('spark', ev.x, ev.y, 26, 260, -170, 0.58, 4.2, '#ff5245', 420);
+            this._burst('steam', ev.x, ev.y, 12, 140, -120, 0.55, 8.0, 'rgba(255, 226, 214, 0.72)', -30);
+            break;
           case 'pressure_warn': {
             const intensity = Math.max(0.2, Math.min(1, ev.intensity ?? 0.5));
             const warnCount = 8 + Math.round(intensity * 10);

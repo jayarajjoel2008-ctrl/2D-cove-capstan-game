@@ -50,6 +50,7 @@
       locked: false,
       drumAngle: 0,
       ratchetPulse: 0,
+      chainStrain: 0,
       blockedByEddy: false,
       sparkTimer: 0,
     }));
@@ -125,6 +126,7 @@
       outcomeBeatTimer: 0,
       pressureWarnCooldown: 0,
       ventBurstCooldown: 0,
+      chainAlarmCooldown: 0,
       stats: {
         redlineDuration: 0,
         cautionDuration: 0,
@@ -409,6 +411,7 @@
     state.player.invulnTimer = Math.max(0, state.player.invulnTimer - dt);
     state.pressureWarnCooldown = Math.max(0, state.pressureWarnCooldown - dt);
     state.ventBurstCooldown = Math.max(0, state.ventBurstCooldown - dt);
+    state.chainAlarmCooldown = Math.max(0, state.chainAlarmCooldown - dt);
 
     for (const cap of state.capstans) {
       cap.ratchetPulse = Math.max(0, cap.ratchetPulse - dt * 4.5);
@@ -601,6 +604,7 @@
           if (other.id !== activeNearby.id) {
             other.wraps = 0;
             other.locked = false;
+            other.chainStrain = 0;
           }
         }
         if (state.pressure > 2) {
@@ -752,6 +756,74 @@
       });
     }
 
+    // Update anchor chain strain (0..100). Within 10% of snapping (>= 90%) triggers warning pulse & audio alarm.
+    let anyChainNearSnap = false;
+    let peakChainStrain = 0;
+    for (const cap of state.capstans) {
+      const isRatchetingCap = p.ratchetingNodeId === cap.id;
+      const bearsLoad = isRatchetingCap || cap.locked || (state.activeCapstanId === cap.id && cap.wraps > 0.2);
+
+      if (!bearsLoad) {
+        cap.chainStrain = Math.max(0, cap.chainStrain - 32 * dt);
+        continue;
+      }
+
+      if (p.venting) {
+        cap.chainStrain = Math.max(0, cap.chainStrain - 28 * dt);
+      } else if (state.currentPhase === 'surge') {
+        const surgeMult = state.currentSurgeIntensity ?? 1;
+        const rise = isRatchetingCap
+          ? (24 + (state.pressure / 100) * 18) * surgeMult
+          : cap.locked
+            ? 14 * surgeMult * (state.currentDriftMult ?? 1)
+            : 8 * surgeMult;
+        cap.chainStrain = Math.min(100, cap.chainStrain + rise * dt);
+      } else if (state.currentPhase === 'telegraph') {
+        const rise = isRatchetingCap ? 7 + (state.pressure >= 75 ? 8 : 0) : cap.locked ? 2 : -8;
+        cap.chainStrain = Math.max(0, Math.min(100, cap.chainStrain + rise * dt));
+      } else {
+        // Calm tide: only extreme boiler pressure (>= 78%) builds chain strain; otherwise cools down
+        if (isRatchetingCap && state.pressure >= 78) {
+          cap.chainStrain = Math.min(100, cap.chainStrain + (state.pressure - 70) * 0.65 * dt);
+        } else {
+          const cool = isRatchetingCap ? 6 : 14;
+          cap.chainStrain = Math.max(0, cap.chainStrain - cool * dt);
+        }
+      }
+
+      if (cap.chainStrain >= 100) {
+        cap.chainStrain = 0;
+        cap.wraps = 0;
+        cap.locked = false;
+        cap.ratchetPulse = 1;
+        p.ratchetingNodeId = p.ratchetingNodeId === cap.id ? null : p.ratchetingNodeId;
+        p.clickCapstanId = p.clickCapstanId === cap.id ? null : p.clickCapstanId;
+        state.barge.progress = Math.max(0, state.barge.progress - 6);
+        state.cameraTrauma = Math.min(1, state.cameraTrauma + 0.45);
+        events.push({
+          type: 'chain_snap',
+          x: (cap.x + state.barge.x + 62) * 0.5,
+          y: (cap.y - 24 + lvl.waterLevelY) * 0.5,
+          intensity: 1,
+        });
+      } else if (cap.chainStrain >= 90) {
+        anyChainNearSnap = true;
+        peakChainStrain = Math.max(peakChainStrain, cap.chainStrain);
+      }
+    }
+
+    if (anyChainNearSnap && state.chainAlarmCooldown <= 0) {
+      state.chainAlarmCooldown = 0.42;
+      const strainedCap =
+        state.capstans.find((c) => c.chainStrain >= 90) || state.capstans[0];
+      events.push({
+        type: 'chain_strain_alarm',
+        x: (strainedCap.x + state.barge.x + 62) * 0.5,
+        y: (strainedCap.y - 24 + lvl.waterLevelY) * 0.5,
+        intensity: Math.max(0.1, Math.min(1, (peakChainStrain - 90) / 10)),
+      });
+    }
+
     if (state.barge.progress >= 100) {
       state.barge.progress = 100;
       state.barge.x = lvl.bargeTargetX;
@@ -836,6 +908,12 @@
       activePrompt = 'Hold S to vent central pressure';
     }
 
+    const maxChainStrain = state.capstans.reduce(
+      (max, c) => Math.max(max, c.chainStrain || 0),
+      0
+    );
+    const chainSnapWarning = maxChainStrain >= 90;
+
     return {
       levelIndex: state.levelIndex,
       levelName: state.level.name,
@@ -844,6 +922,8 @@
       haulProgress: Math.round(state.barge.progress),
       pressure: pressureInt,
       pressureBand,
+      maxChainStrain: Math.round(maxChainStrain),
+      chainSnapWarning,
       currentPhase: state.currentPhase,
       tideRemaining: state.tideRemaining !== null ? Math.ceil(state.tideRemaining) : null,
       lockedCapstans: state.capstans.filter((c) => c.locked).length,

@@ -485,6 +485,19 @@ input {
   white-space: nowrap;
 }
 
+.hud-chain-warning {
+  margin-top: 0.15rem;
+  padding: 0.22rem 0.45rem;
+  border-radius: 0.25rem;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: center;
+  color: #ffe294;
+  background-color: rgba(228, 82, 69, 0.26);
+  border: 1px solid rgba(255, 92, 74, 0.85);
+}
+
 .hud-pressure-title {
   display: flex;
   align-items: center;
@@ -650,6 +663,22 @@ input {
 
 .pressure-bar-pulsing {
   animation: pressure-bar-pulse var(--pressure-pulse-duration, 900ms) ease-in-out infinite;
+}
+
+@keyframes chain-strain-card-pulse {
+  0%,
+  100% {
+    border-color: rgba(255, 84, 66, 0.72);
+    box-shadow: 0 6px 18px rgba(5, 14, 20, 0.42), 0 0 0 0 rgba(255, 84, 66, 0);
+  }
+  50% {
+    border-color: rgba(255, 224, 138, 0.95);
+    box-shadow: 0 6px 20px rgba(5, 14, 20, 0.52), 0 0 18px rgba(255, 84, 66, 0.58);
+  }
+}
+
+.chain-strain-pulsing {
+  animation: chain-strain-card-pulse 420ms ease-in-out infinite;
 }
 
 /* Level Editor HUD */

@@ -183,6 +183,19 @@
             this._playTone(860, 810, 0.08, 'square', 0.065);
             this._playTone(1720, 1680, 0.06, 'sine', 0.045, 0.015);
             break;
+          case 'chain_strain_alarm': {
+            const strainAmt = Math.max(0.1, Math.min(1, ev.intensity ?? 0.5));
+            // Strained steel wire creak-ping + dual-tone maritime snap alarm
+            this._playTone(1340 + strainAmt * 360, 1620 + strainAmt * 420, 0.095, 'triangle', 0.11);
+            this._playTone(740, 710, 0.11, 'sawtooth', 0.075, 0.02);
+            this._playTone(990 + strainAmt * 140, 950 + strainAmt * 140, 0.1, 'square', 0.065, 0.11);
+            break;
+          }
+          case 'chain_snap':
+            this._playFilteredNoise(0.14, 2800, 2.2, 0.2, 'bandpass', false);
+            this._playTone(480, 95, 0.26, 'sawtooth', 0.16);
+            this._playSteamBurst(0.24, 2600, 900, 0.12);
+            break;
           case 'victory':
             this._playTone(523.25, 523.25, 0.28, 'triangle', 0.15, 0);
             this._playTone(659.25, 659.25, 0.3, 'triangle', 0.15, 0.11);
