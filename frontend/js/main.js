@@ -967,6 +967,7 @@
             dt
           );
         }
+        particles.emitBargeWaterRipples(sim, dt);
         particles.update(dt);
         sound.playEvents(sim.events, sim);
         sound.updateContinuous(sim, sim.outcome === 'none');
@@ -1073,6 +1074,7 @@
       } else if (phase === 'title' || phase === 'editor') {
         sim.barge.bobOffset = Math.sin(timeSec * 2.1) * 4;
         sim.barge.tiltAngle = Math.cos(timeSec * 1.7) * 0.025;
+        particles.emitBargeWaterRipples(sim, dt);
         particles.update(dt);
         sound.updateContinuous(sim, false);
       } else {

@@ -495,10 +495,12 @@
   }
 
   function drawWaterBack(ctx, state, t, isMoon) {
-    const { level, currentPhase, currentStrength } = state;
+    const { level, barge, currentPhase, currentStrength } = state;
     const w = level.worldWidth;
     const h = level.worldHeight;
     const wy = level.waterLevelY;
+    const haulMag = Math.min(1, Math.abs(barge.haulVelocity || 0) / 14);
+    const wakeCenter = barge.x;
 
     ctx.fillStyle = isMoon ? '#124252' : '#1E6C7C';
     ctx.beginPath();
@@ -506,7 +508,12 @@
     for (let x = 0; x <= w; x += 32) {
       const wave =
         Math.sin(x * 0.018 + t * (2.2 + currentStrength * 3.2)) * (3 + currentStrength * 3.5);
-      ctx.lineTo(x, wy + wave);
+      const distWake = Math.abs(x - wakeCenter);
+      const hullHeave =
+        distWake < 130
+          ? Math.cos((distWake / 130) * Math.PI * 0.5) * (1.8 + haulMag * 4.2) * Math.sin(x * 0.09 - t * 6)
+          : 0;
+      ctx.lineTo(x, wy + wave + hullHeave);
     }
     ctx.lineTo(w, h);
     ctx.closePath();
@@ -514,6 +521,61 @@
 
     ctx.fillStyle = isMoon ? '#0B2B38' : '#134957';
     ctx.fillRect(0, wy + 52, w, h - (wy + 52));
+
+    // Animated caustic light reflections (refracted surface rays & shimmering underwater web)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, wy - 4, w, h - wy + 4);
+    ctx.clip();
+
+    const causticTint = isMoon ? '168, 232, 250' : '216, 250, 240';
+    const rayDrift = t * (26 + currentStrength * 64);
+
+    // 1. Diagonal refracted caustic light shafts descending from wave crests
+    for (let i = 0; i < 12; i++) {
+      const baseRx = ((i * 124 - rayDrift * 0.75 + Math.sin(t * 1.3 + i) * 18) % (w + 160));
+      const rx = baseRx < -80 ? baseRx + w + 160 : baseRx;
+      const distFromBarge = Math.abs(rx - wakeCenter);
+      const bargeBoost = distFromBarge < 170 ? (1 - distFromBarge / 170) * (0.08 + haulMag * 0.14) : 0;
+      const shimmer = 0.5 + 0.5 * Math.sin(t * 2.8 + i * 1.7);
+      const alpha = (isMoon ? 0.06 : 0.09) * (0.55 + 0.45 * shimmer) + bargeBoost * 0.45;
+      const rayWidth = 22 + (i % 3) * 10 + shimmer * 8;
+      const rayDepth = 88 + (i % 2) * 26;
+
+      const grad = ctx.createLinearGradient(rx, wy, rx - 28, wy + rayDepth);
+      grad.addColorStop(0, `rgba(${causticTint}, ${alpha.toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${causticTint}, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(rx - rayWidth * 0.45, wy + 2);
+      ctx.lineTo(rx + rayWidth * 0.45, wy + 2);
+      ctx.lineTo(rx - 14 + rayWidth * 0.75, wy + rayDepth);
+      ctx.lineTo(rx - 38 - rayWidth * 0.25, wy + rayDepth);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 2. Intersecting cellular caustic ripple ribbons reactive to barge wake
+    ctx.lineCap = 'round';
+    for (let band = 0; band < 3; band++) {
+      const bandY = wy + 18 + band * 24;
+      const bandAlpha = (isMoon ? 0.14 : 0.2) * (1 - band * 0.24);
+      ctx.strokeStyle = `rgba(${causticTint}, ${bandAlpha.toFixed(3)})`;
+      ctx.lineWidth = 2.1 - band * 0.4;
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 28) {
+        const distBarge = Math.abs(x - wakeCenter);
+        const wakeAmp =
+          distBarge < 160 ? Math.pow(1 - distBarge / 160, 1.4) * (3.5 + haulMag * 6.5) : 0;
+        const c1 = Math.sin(x * 0.038 + t * (2.4 + band * 0.6) + band * 1.9);
+        const c2 = Math.cos(x * 0.024 - t * (1.8 + currentStrength * 1.8) + band);
+        const cy = bandY + (c1 + c2) * (3.2 + currentStrength * 1.8) + Math.sin(x * 0.11 - t * 7) * wakeAmp;
+        if (x === 0) ctx.moveTo(x, cy);
+        else ctx.lineTo(x, cy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
 
     const flowSpeed = 48 + currentStrength * 175;
     ctx.save();
@@ -1257,33 +1319,60 @@
   }
 
   function drawWaterFront(ctx, state, t, isMoon) {
-    const { level, currentStrength } = state;
+    const { level, barge, currentStrength } = state;
     const w = level.worldWidth;
     const h = level.worldHeight;
     const wy = level.waterLevelY + 14;
+    const haulMag = Math.min(1, Math.abs(barge.haulVelocity || 0) / 14);
 
     ctx.save();
     ctx.fillStyle = isMoon ? 'rgba(13, 52, 68, 0.52)' : 'rgba(26, 98, 114, 0.45)';
     ctx.beginPath();
     ctx.moveTo(0, h);
-    for (let x = 0; x <= w; x += 48) {
+    for (let x = 0; x <= w; x += 32) {
+      const distWake = Math.abs(x - barge.x);
+      const wakeRipple =
+        distWake < 135
+          ? Math.cos((distWake / 135) * Math.PI * 0.5) *
+            (1.5 + haulMag * 4.8) *
+            Math.sin(distWake * 0.14 - t * 9)
+          : 0;
       const wave =
         Math.sin(x * 0.022 - t * (2.6 + currentStrength * 3.8)) * (3 + currentStrength * 3.5);
-      ctx.lineTo(x, wy + wave);
+      ctx.lineTo(x, wy + wave + wakeRipple);
     }
     ctx.lineTo(w, wy);
     ctx.lineTo(w, h);
     ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = isMoon ? 'rgba(176, 228, 240, 0.32)' : 'rgba(235, 248, 250, 0.46)';
+    // Foreground caustic glint arcs near the surface
+    const glintTint = isMoon ? '176, 234, 248' : '232, 250, 248';
+    ctx.strokeStyle = `rgba(${glintTint}, ${(0.16 + haulMag * 0.14).toFixed(2)})`;
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 6; i++) {
+      const gx = ((barge.x - 160 + i * 64 + Math.sin(t * 2.3 + i) * 18) % w + w) % w;
+      const gy = wy + 18 + (i % 2) * 14 + Math.cos(t * 3.1 + i) * 4;
+      ctx.beginPath();
+      ctx.ellipse(gx, gy, 18 + haulMag * 12, 3.5, 0, 0, Math.PI);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = isMoon ? 'rgba(176, 228, 240, 0.34)' : 'rgba(235, 248, 250, 0.48)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    for (let x = 0; x <= w; x += 48) {
+    for (let x = 0; x <= w; x += 32) {
+      const distWake = Math.abs(x - barge.x);
+      const wakeRipple =
+        distWake < 135
+          ? Math.cos((distWake / 135) * Math.PI * 0.5) *
+            (1.5 + haulMag * 4.8) *
+            Math.sin(distWake * 0.14 - t * 9)
+          : 0;
       const wave =
         Math.sin(x * 0.022 - t * (2.6 + currentStrength * 3.8)) * (3 + currentStrength * 3.5);
-      if (x === 0) ctx.moveTo(x, wy + wave);
-      else ctx.lineTo(x, wy + wave);
+      if (x === 0) ctx.moveTo(x, wy + wave + wakeRipple);
+      else ctx.lineTo(x, wy + wave + wakeRipple);
     }
     ctx.stroke();
     ctx.restore();

@@ -144,6 +144,94 @@
       }
     }
 
+    /**
+     * Emits shoreline and hull-waterline foam ripple particles that dynamically
+     * react to the barge's movement velocity, bobbing heave, and current strength.
+     */
+    emitBargeWaterRipples(state, dt) {
+      const { barge, level, currentStrength } = state;
+      const safeDt = Math.min(Math.max(dt, 0), 0.05);
+      if (safeDt <= 0) return;
+
+      const vel = barge.haulVelocity || 0;
+      const speedRatio = Math.min(1, Math.abs(vel) / 14);
+      const bobRatio = Math.min(1, Math.abs(barge.bobOffset || 0) / 6);
+      const isMoon = level.theme === 'moontide_basin';
+      const waterY = level.waterLevelY + 11 + (barge.bobOffset || 0) * 0.45;
+      const frameScale = Math.min(2.2, Math.max(0.5, safeDt * 60));
+
+      // Foam color palette tuned to daylight vs moon-tide cove
+      const rippleCol = isMoon ? 'rgba(182, 238, 250, 0.78)' : 'rgba(238, 252, 252, 0.85)';
+      const foamCol = isMoon ? 'rgba(170, 228, 242, 0.72)' : 'rgba(232, 250, 250, 0.82)';
+
+      // 1. Hull wake & bow/stern foam ripples proportional to barge movement + bobbing
+      const hullRate = (0.14 + speedRatio * 1.45 + bobRatio * 0.28 + currentStrength * 0.25) * frameScale;
+      const hullCount = Math.floor(hullRate) + (Math.random() < hullRate % 1 ? 1 : 0);
+
+      for (let i = 0; i < hullCount; i++) {
+        const atBow = vel >= 0 ? Math.random() < 0.65 : Math.random() < 0.3;
+        const spawnX = atBow
+          ? barge.x + 68 + (Math.random() - 0.5) * 18
+          : barge.x - 66 + (Math.random() - 0.5) * 20;
+        const spawnY = waterY + (Math.random() - 0.5) * 5;
+
+        if (Math.random() < 0.45) {
+          this.spawn(
+            'foam_ripple',
+            spawnX,
+            spawnY,
+            -vel * 1.6 - currentStrength * 28 + (Math.random() - 0.5) * 14,
+            (Math.random() - 0.5) * 4,
+            0.55 + speedRatio * 0.35 + Math.random() * 0.2,
+            6 + speedRatio * 6,
+            rippleCol,
+            0,
+            1.8,
+            18 + speedRatio * 20
+          );
+        } else {
+          this.spawn(
+            'shore_foam',
+            spawnX,
+            spawnY - 2,
+            -vel * 2.1 - (18 + currentStrength * 48) + (Math.random() - 0.5) * 22,
+            -(12 + speedRatio * 34 + Math.random() * 14),
+            0.38 + speedRatio * 0.28 + Math.random() * 0.14,
+            2.2 + speedRatio * 2.4 + Math.random() * 1.1,
+            foamCol,
+            85,
+            1.9,
+            2.5
+          );
+        }
+      }
+
+      // 2. Ambient shoreline & pier-piling foam ripples reacting to cove surge & barge wake proximity
+      const shoreRate = (0.08 + currentStrength * 0.36 + speedRatio * 0.22) * frameScale;
+      if (Math.random() < shoreRate) {
+        const dockShoreX = level.bargeTargetX + 86;
+        const westShoreX = 115;
+        const useDockShore = Math.random() < 0.55;
+        const shoreX = (useDockShore ? dockShoreX : westShoreX) + (Math.random() - 0.5) * 34;
+        const proximity = Math.max(0, 1 - Math.abs(shoreX - barge.x) / 280);
+        const shoreWaveY = level.waterLevelY + 12 + (Math.random() - 0.5) * 4;
+
+        this.spawn(
+          'foam_ripple',
+          shoreX,
+          shoreWaveY,
+          -14 - currentStrength * 30,
+          0,
+          0.62 + proximity * 0.3,
+          5 + proximity * 5,
+          rippleCol,
+          0,
+          1.4,
+          14 + proximity * 14
+        );
+      }
+    }
+
     emitForEvents(events) {
       for (const ev of events) {
         switch (ev.type) {
@@ -313,6 +401,18 @@
           ctx.arc(p.x, p.y, p.size * 0.85, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
+        } else if (p.kind === 'foam_ripple') {
+          ctx.strokeStyle = p.color;
+          ctx.globalAlpha = lifeRatio * 0.72;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, p.size * 1.65, Math.max(1.5, p.size * 0.38), 0, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (p.kind === 'shore_foam') {
+          ctx.globalAlpha = lifeRatio * 0.84;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, p.size * 1.4, p.size * 0.75, 0, 0, Math.PI * 2);
+          ctx.fill();
         } else if (p.kind === 'spark' || p.kind === 'confetti') {
           ctx.globalAlpha = lifeRatio;
           ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size * 1.3);
