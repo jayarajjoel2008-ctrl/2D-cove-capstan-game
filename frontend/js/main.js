@@ -132,6 +132,7 @@
     let skinMenuOpen = false;
     let shopMenuOpen = false;
     let logbookMenuOpen = false;
+    let dailyBriefingOpen = false;
     const dailyDateKey = CC.getDailyDateKey();
     const dailyChallengeConfig = CC.createDailyChallengeConfig(dailyDateKey);
 
@@ -206,6 +207,17 @@
       particles.clear();
     }
 
+    function replaceOverlayNodes(nodes) {
+      if (Array.isArray(overlayRoot.children)) {
+        for (const child of overlayRoot.children) {
+          if (child && typeof child.__destroyModal === 'function') {
+            child.__destroyModal();
+          }
+        }
+      }
+      overlayRoot.replaceChildren(...nodes);
+    }
+
     function renderOverlay(forceRebuild = false) {
       syncBodyState();
 
@@ -240,6 +252,7 @@
               onOpenSkins: handleOpenSkins,
               onOpenShop: handleOpenShop,
               onOpenLogbook: handleOpenLogbook,
+              onOpenDailyBriefing: handleOpenDailyBriefing,
             }),
           ];
           if (skinMenuOpen) {
@@ -278,7 +291,21 @@
               })
             );
           }
-          overlayRoot.replaceChildren(...nodes);
+          if (dailyBriefingOpen && typeof CC.createDailyBriefingModal === 'function') {
+            nodes.push(
+              CC.createDailyBriefingModal({
+                dailyConfig: dailyChallengeConfig,
+                dailyClearedToday: progress.dailyClearedDates.includes(dailyDateKey),
+                salvageMultInfo,
+                onStartDaily: () => {
+                  dailyBriefingOpen = false;
+                  startDailyChallenge();
+                },
+                onClose: handleCloseDailyBriefing,
+              })
+            );
+          }
+          replaceOverlayNodes(nodes);
         }
         return;
       }
@@ -323,7 +350,7 @@
             onPlay: handlePlayEditorLevel,
             onBackTitle: handleReturnTitle,
           });
-          overlayRoot.replaceChildren(editorHudInstance.element);
+          replaceOverlayNodes([editorHudInstance.element]);
         }
         editorHudInstance.update({
           draft: editorDraft,
@@ -343,7 +370,7 @@
             onPause: handlePauseToggle,
             onRestart: () => (playingCustom ? startCustomDraft(editorDraft) : startLevel(selectedLevel)),
           });
-          overlayRoot.replaceChildren(gameHudInstance.element);
+          replaceOverlayNodes([gameHudInstance.element]);
         }
         gameHudInstance.update(hud, muted);
         return;
@@ -388,7 +415,7 @@
               })
             );
           }
-          overlayRoot.replaceChildren(...nodes);
+          replaceOverlayNodes(nodes);
         }
       }
     }
@@ -415,6 +442,7 @@
       skinMenuOpen = false;
       shopMenuOpen = false;
       logbookMenuOpen = false;
+      dailyBriefingOpen = false;
       phase = 'playing';
       lastHudKey = '';
       hud = CC.deriveHudSnapshot(sim);
@@ -436,6 +464,7 @@
       skinMenuOpen = false;
       shopMenuOpen = false;
       logbookMenuOpen = false;
+      dailyBriefingOpen = false;
       phase = 'playing';
       lastHudKey = '';
       hud = CC.deriveHudSnapshot(sim);
@@ -466,6 +495,7 @@
       skinMenuOpen = false;
       shopMenuOpen = false;
       logbookMenuOpen = false;
+      dailyBriefingOpen = false;
       phase = 'playing';
       lastHudKey = '';
       hud = CC.deriveHudSnapshot(sim);
@@ -478,6 +508,7 @@
       skinMenuOpen = false;
       shopMenuOpen = false;
       logbookMenuOpen = false;
+      dailyBriefingOpen = false;
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
@@ -493,6 +524,7 @@
       sound.unlock();
       shopMenuOpen = false;
       logbookMenuOpen = false;
+      dailyBriefingOpen = false;
       skinMenuOpen = true;
       renderOverlay(true);
     }
@@ -522,6 +554,7 @@
       sound.unlock();
       skinMenuOpen = false;
       logbookMenuOpen = false;
+      dailyBriefingOpen = false;
       shopMenuOpen = true;
       renderOverlay(true);
     }
@@ -535,12 +568,27 @@
       sound.unlock();
       skinMenuOpen = false;
       shopMenuOpen = false;
+      dailyBriefingOpen = false;
       logbookMenuOpen = true;
       renderOverlay(true);
     }
 
     function handleCloseLogbook() {
       logbookMenuOpen = false;
+      renderOverlay(true);
+    }
+
+    function handleOpenDailyBriefing() {
+      sound.unlock();
+      skinMenuOpen = false;
+      shopMenuOpen = false;
+      logbookMenuOpen = false;
+      dailyBriefingOpen = true;
+      renderOverlay(true);
+    }
+
+    function handleCloseDailyBriefing() {
+      dailyBriefingOpen = false;
       renderOverlay(true);
     }
 
@@ -742,12 +790,13 @@
       }
 
       if (phase === 'title') {
-        if (skinMenuOpen || shopMenuOpen || logbookMenuOpen) {
+        if (skinMenuOpen || shopMenuOpen || logbookMenuOpen || dailyBriefingOpen) {
           if (code === 'Escape') {
             e.preventDefault();
             skinMenuOpen = false;
             shopMenuOpen = false;
             logbookMenuOpen = false;
+            dailyBriefingOpen = false;
             renderOverlay(true);
           }
           return;

@@ -28,6 +28,7 @@
       onOpenSkins,
       onOpenShop,
       onOpenLogbook,
+      onOpenDailyBriefing,
     } = props;
 
     const isMoonPreview = selectedLevel === 1 || selectedLevel === 3;
@@ -242,6 +243,20 @@
     logbookBtn.addEventListener('click', onOpenLogbook);
 
     ctaRow.append(startBtn, editorBtn, skinsBtn, shopBtn, logbookBtn);
+    if (dailyChallengeName && typeof onOpenDailyBriefing === 'function') {
+      const briefingBtn = document.createElement('button');
+      briefingBtn.type = 'button';
+      briefingBtn.dataset.testid = 'open-daily-briefing-btn';
+      briefingBtn.className = 'btn-open-briefing';
+      const brLabel = document.createElement('span');
+      brLabel.textContent = 'Tide Briefing';
+      const brTag = document.createElement('span');
+      brTag.className = 'briefing-cta-badge font-mono-tabular';
+      brTag.textContent = '12h';
+      briefingBtn.append(brLabel, brTag);
+      briefingBtn.addEventListener('click', onOpenDailyBriefing);
+      ctaRow.appendChild(briefingBtn);
+    }
     card.appendChild(ctaRow);
 
     topWrap.appendChild(card);

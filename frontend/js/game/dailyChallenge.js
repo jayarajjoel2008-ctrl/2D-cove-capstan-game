@@ -207,12 +207,146 @@
     };
   }
 
+  function createDailyWeatherForecast(dailyConfig, hours = 12) {
+    const cfg = dailyConfig || createDailyChallengeConfig();
+    const totalHours = Math.max(6, Math.min(24, Math.round(hours)));
+    let rng = hashSeed(`cove-capstan-forecast-${cfg.dailyDateKey || 'today'}-${cfg.currentSeed || 1}`);
+    const rand = () => {
+      const res = nextSeededRandom(rng);
+      rng = res.nextState;
+      return res.value;
+    };
+
+    const isMoon = cfg.theme === 'moontide_basin';
+    const startHour = isMoon ? 18 : 6;
+    const calmRate = typeof cfg.calmDriftRate === 'number' ? cfg.calmDriftRate : 0.85;
+    const surgeRate = typeof cfg.surgeDriftRate === 'number' ? cfg.surgeDriftRate : 4.4;
+    const surgeScale = Math.max(0.85, Math.min(1.25, surgeRate / 4.3));
+    const phaseShift = rand() * Math.PI * 2;
+    const squallShift = rand() * Math.PI * 2;
+    const secondaryPeakHour = 2 + rand() * 3.5;
+
+    const slots = [];
+    for (let i = 0; i < totalHours; i++) {
+      const frac = i / Math.max(1, totalHours - 1);
+      const hourNumber = (startHour + i) % 24;
+      const hourLabel = `${String(hourNumber).padStart(2, '0')}:00`;
+
+      // Tidal envelope + two squall fronts across the watch
+      const tideWave = 0.5 + 0.5 * Math.sin(frac * Math.PI * 2.1 + phaseShift);
+      const stormCell =
+        Math.max(0, Math.sin(frac * Math.PI * 2.6 + squallShift)) * 0.72 +
+        Math.exp(-Math.pow((i - secondaryPeakHour) / 1.5, 2)) * 0.58;
+      const gustJitter = (rand() - 0.5) * 16;
+
+      const weatherIntensity = Math.round(
+        Math.max(6, Math.min(99, 10 + stormCell * 66 + (isMoon ? 7 : 0) + gustJitter * 0.65))
+      );
+      const currentRaw =
+        (22 + tideWave * 46 + stormCell * 24) * surgeScale + (rand() - 0.5) * 14;
+      const currentIntensity = Math.round(Math.max(14, Math.min(100, currentRaw)));
+      const driftKnots = Number(
+        (calmRate + (currentIntensity / 100) * Math.max(0.5, surgeRate - calmRate)).toFixed(2)
+      );
+      const windKnots = Math.round(8 + (weatherIntensity / 100) * 26 + (currentIntensity / 100) * 6);
+      const eddyActivityPct = Math.round(
+        Math.max(15, Math.min(100, 18 + currentIntensity * 0.54 + weatherIntensity * 0.24))
+      );
+
+      let weatherPhase = 'Clear';
+      if (weatherIntensity >= 70) {
+        weatherPhase = 'Heavy Rain';
+      } else if (weatherIntensity >= 44) {
+        const nextApprox = i < totalHours - 1 ? Math.sin(((i + 1) / totalHours) * Math.PI * 2.6 + squallShift) : -1;
+        weatherPhase = nextApprox >= Math.sin(frac * Math.PI * 2.6 + squallShift) ? 'Squall In' : 'Squall Out';
+      }
+
+      let riskBand = 'Calm';
+      if (currentIntensity >= 75 || (currentIntensity >= 66 && weatherIntensity >= 74)) {
+        riskBand = 'Redline';
+      } else if (currentIntensity >= 55) {
+        riskBand = 'Surge';
+      } else if (currentIntensity >= 34 || weatherIntensity >= 48) {
+        riskBand = 'Choppy';
+      }
+
+      let advisory = 'Steady harbor flow — ideal window for full-speed ratcheting.';
+      if (riskBand === 'Redline') {
+        advisory = 'Critical cross-surge & squall front — lock anchor chains early and vent boiler pressure.';
+      } else if (riskBand === 'Surge') {
+        advisory = 'Heavy tidal pull expected — keep two pawls engaged before surge crests.';
+      } else if (weatherPhase === 'Heavy Rain' || weatherPhase === 'Squall In') {
+        advisory = 'Dense rain sweep reducing visibility — watch eddy telegraphs on deck.';
+      } else if (eddyActivityPct >= 68) {
+        advisory = 'Active moon-tide eddies rotating capstan lock windows.';
+      }
+
+      slots.push({
+        hourIndex: i,
+        hourNumber,
+        hourLabel,
+        currentIntensity,
+        weatherIntensity,
+        driftKnots,
+        windKnots,
+        eddyActivityPct,
+        weatherPhase,
+        riskBand,
+        advisory,
+      });
+    }
+
+    let peakCurrentPct = 0;
+    let peakCurrentHour = slots[0].hourLabel;
+    let peakWeatherPct = 0;
+    let peakWeatherHour = slots[0].hourLabel;
+    let sumCurrent = 0;
+    let sumWeather = 0;
+    let redlineHoursCount = 0;
+
+    for (const slot of slots) {
+      sumCurrent += slot.currentIntensity;
+      sumWeather += slot.weatherIntensity;
+      if (slot.currentIntensity > peakCurrentPct) {
+        peakCurrentPct = slot.currentIntensity;
+        peakCurrentHour = slot.hourLabel;
+      }
+      if (slot.weatherIntensity > peakWeatherPct) {
+        peakWeatherPct = slot.weatherIntensity;
+        peakWeatherHour = slot.hourLabel;
+      }
+      if (slot.riskBand === 'Redline') {
+        redlineHoursCount += 1;
+      }
+    }
+
+    return {
+      dateKey: cfg.dailyDateKey || getDailyDateKey(),
+      challengeName: cfg.name || 'Daily Tide',
+      theme: cfg.theme || 'daylight_cove',
+      hours: slots,
+      surgeThresholdPct: 75,
+      peakCurrentPct,
+      peakCurrentHour,
+      peakWeatherPct,
+      peakWeatherHour,
+      avgCurrentPct: Math.round(sumCurrent / slots.length),
+      avgWeatherPct: Math.round(sumWeather / slots.length),
+      redlineHoursCount,
+      tideTimeLimit: cfg.tideTimeLimit || 95,
+      surgeDriftRate: surgeRate,
+      calmDriftRate: calmRate,
+      eddyCount: Array.isArray(cfg.eddies) ? cfg.eddies.length : 0,
+    };
+  }
+
   CC.MAX_STREAK_BONUS_STEPS = MAX_STREAK_BONUS_STEPS;
   CC.STREAK_STEP_BONUS = STREAK_STEP_BONUS;
   CC.getDailyDateKey = getDailyDateKey;
   CC.shiftDailyDateKey = shiftDailyDateKey;
   CC.nextSeededRandom = nextSeededRandom;
   CC.createDailyChallengeConfig = createDailyChallengeConfig;
+  CC.createDailyWeatherForecast = createDailyWeatherForecast;
   CC.computePermanentSalvageMultiplier = computePermanentSalvageMultiplier;
   CC.computeDailyStreak = computeDailyStreak;
   CC.computeDailyStreakMultiplier = computeDailyStreakMultiplier;
