@@ -162,6 +162,8 @@
     let activeOverlayPhase = null;
     let gameHudInstance = null;
     let editorHudInstance = null;
+    const visualFx =
+      typeof CC.initVisualEffects === 'function' ? CC.initVisualEffects(overlayRoot) : null;
 
     function syncBodyState() {
       document.body.dataset.state =
@@ -213,6 +215,9 @@
         }
       }
       overlayRoot.replaceChildren(...nodes);
+      if (visualFx && typeof visualFx.enhanceMountedOverlay === 'function') {
+        visualFx.enhanceMountedOverlay(overlayRoot);
+      }
     }
 
     function renderOverlay(forceRebuild = false) {

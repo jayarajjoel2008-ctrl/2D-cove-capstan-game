@@ -15,12 +15,6 @@
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=IBM+Plex+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
-      rel="stylesheet"
-    />
     <link rel="stylesheet" href="./css/styles.css" />
     <script defer src="./js/game/levels.js"></script>
     <script defer src="./js/game/dailyChallenge.js"></script>
@@ -42,9 +36,15 @@
     <script defer src="./js/ui/gameHud.js"></script>
     <script defer src="./js/ui/levelEditorHud.js"></script>
     <script defer src="./js/ui/statusModal.js"></script>
+    <script defer src="./js/ui/visualEffects.js"></script>
     <script defer src="./js/main.js"></script>
   </head>
   <body>
+    <div id="ambient-backdrop" class="ambient-backdrop" aria-hidden="true">
+      <div class="ambient-gradient-mesh"></div>
+      <div class="ambient-grid-lines"></div>
+      <div id="ambient-particles" class="ambient-particles" data-testid="ambient-particles"></div>
+    </div>
     <main class="app-main">
       <div id="canvas-mount" class="canvas-mount">
         <canvas id="game-canvas" class="game-canvas" data-testid="game-canvas"></canvas>

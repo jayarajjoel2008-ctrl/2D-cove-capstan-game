@@ -41,45 +41,46 @@
 
     const card = document.createElement('div');
     card.className = 'title-card';
-    card.style.backgroundColor = isMoonPreview
-      ? 'rgba(11, 24, 34, 0.72)'
-      : 'rgba(13, 33, 44, 0.76)';
+    card.dataset.theme = isMoonPreview ? 'moon' : 'day';
 
-    // Bespoke inline SVG Title Emblem & Lockup
-    const emblemWrap = document.createElement('div');
-    emblemWrap.className = 'title-emblem-wrap';
-    emblemWrap.innerHTML = `
-      <svg viewBox="0 0 460 112" class="title-emblem" role="img" aria-label="Cove Capstan">
-        <g transform="translate(230, 22)">
-          <line x1="-125" y1="0" x2="-36" y2="0" stroke="#D99B2B" stroke-width="1.6" opacity="0.7" />
-          <line x1="36" y1="0" x2="125" y2="0" stroke="#D99B2B" stroke-width="1.6" opacity="0.7" />
-          <circle cx="0" cy="0" r="15" fill="#132A36" stroke="#F2C14E" stroke-width="2.2" />
-          <circle cx="0" cy="0" r="6" fill="#D99B2B" />
-          <line x1="-22" y1="0" x2="-13" y2="0" stroke="#F2C14E" stroke-width="3" stroke-linecap="round" />
-          <line x1="13" y1="0" x2="22" y2="0" stroke="#F2C14E" stroke-width="3" stroke-linecap="round" />
-          <line x1="0" y1="-19" x2="0" y2="-13" stroke="#F2C14E" stroke-width="2.6" stroke-linecap="round" />
-          <line x1="0" y1="13" x2="0" y2="19" stroke="#F2C14E" stroke-width="2.6" stroke-linecap="round" />
-        </g>
-        <text
-          x="230"
-          y="80"
-          text-anchor="middle"
-          fill="#F6F1E7"
-          stroke="#0B1E28"
-          stroke-width="5"
-          class="title-wordmark"
-        >Cove Capstan</text>
-        <path
-          d="M 118 98 Q 146 91, 174 98 T 230 98 T 286 98 T 342 98"
-          fill="none"
-          stroke="#57B8C9"
-          stroke-width="2.2"
-          stroke-linecap="round"
-          opacity="0.85"
-        />
-      </svg>
-    `;
-    card.appendChild(emblemWrap.firstElementChild);
+    for (const pos of ['tl', 'tr', 'bl', 'br']) {
+      const corner = document.createElement('span');
+      corner.className = `geo-corner-accent geo-corner-${pos}`;
+      corner.setAttribute('aria-hidden', 'true');
+      card.appendChild(corner);
+    }
+
+    // Pure CSS 3D Geometric Emblem & Typographic Hero Lockup
+    const heroLockup = document.createElement('div');
+    heroLockup.className = 'title-hero-lockup';
+
+    const compassBadge = document.createElement('div');
+    compassBadge.className = 'geo-compass-badge';
+    compassBadge.dataset.testid = 'geo-compass-badge';
+    compassBadge.setAttribute('aria-hidden', 'true');
+
+    const compassOuter = document.createElement('span');
+    compassOuter.className = 'geo-compass-outer';
+    const compassOctagon = document.createElement('span');
+    compassOctagon.className = 'geo-compass-octagon';
+    const compassCore = document.createElement('span');
+    compassCore.className = 'geo-compass-core';
+    compassBadge.append(compassOuter, compassOctagon, compassCore);
+
+    const kicker = document.createElement('span');
+    kicker.className = 'title-kicker font-mono-tabular';
+    kicker.textContent = 'Tidepool Ratchet Operations';
+
+    const heroTitle = document.createElement('h1');
+    heroTitle.className = 'title-hero-heading font-display';
+    heroTitle.textContent = 'Cove Capstan';
+
+    const waveDivider = document.createElement('span');
+    waveDivider.className = 'geo-wave-divider';
+    waveDivider.setAttribute('aria-hidden', 'true');
+
+    heroLockup.append(compassBadge, kicker, heroTitle, waveDivider);
+    card.appendChild(heroLockup);
 
     // Stage Selector
     const stageRow = document.createElement('div');
