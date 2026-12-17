@@ -2366,6 +2366,7 @@ input {
 }
 
 .briefing-canvas-wrap {
+  position: relative;
   width: 100%;
   height: 196px;
   border-radius: 0.5rem;
@@ -2378,6 +2379,174 @@ input {
   width: 100%;
   height: 100%;
   cursor: pointer;
+}
+
+.briefing-svg-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.briefing-svg-point,
+.briefing-squall-marker {
+  pointer-events: all;
+  cursor: pointer;
+  transition: opacity 180ms ease;
+}
+
+.briefing-svg-core {
+  stroke: #0d212c;
+  stroke-width: 1.6;
+}
+
+.briefing-svg-core-weather {
+  fill: #f2c14e;
+}
+
+.briefing-svg-halo {
+  fill: none;
+  stroke-width: 1.5;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.briefing-svg-halo-current {
+  stroke: #49e39e;
+}
+
+.briefing-svg-halo-weather {
+  stroke: #f2c14e;
+}
+
+.briefing-svg-point-redline .briefing-svg-halo-current {
+  stroke: #e45245;
+  opacity: 0.72;
+  animation: briefingPointPulse 1.6s ease-in-out infinite;
+}
+
+.briefing-svg-point-active .briefing-svg-halo,
+.briefing-svg-point-hovered .briefing-svg-halo {
+  opacity: 0.85;
+  animation: briefingPointPulse 1.4s ease-in-out infinite;
+}
+
+.briefing-squall-pulse {
+  fill: none;
+  stroke: #f2c14e;
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: briefingSquallPulse 1.9s ease-out infinite;
+}
+
+.briefing-squall-pulse-delayed {
+  animation-delay: 0.95s;
+}
+
+.briefing-squall-diamond {
+  fill: #f2c14e;
+  stroke: #0d212c;
+  stroke-width: 1.3;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: briefingSquallCore 1.9s ease-in-out infinite;
+}
+
+.briefing-squall-severe .briefing-squall-pulse {
+  stroke: #e45245;
+}
+
+.briefing-squall-severe .briefing-squall-diamond {
+  fill: #ff8f4c;
+  stroke: #1b0b09;
+}
+
+.briefing-squall-focused .briefing-squall-diamond {
+  stroke: #f6f1e7;
+  stroke-width: 1.6;
+}
+
+@keyframes briefingPointPulse {
+  0%,
+  100% {
+    transform: scale(0.85);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.38);
+    opacity: 0.18;
+  }
+}
+
+@keyframes briefingSquallPulse {
+  0% {
+    transform: scale(0.55);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+@keyframes briefingSquallCore {
+  0%,
+  100% {
+    transform: scale(0.92);
+  }
+  50% {
+    transform: scale(1.22);
+  }
+}
+
+.briefing-hover-tooltip {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  width: 186px;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.5rem;
+  background-color: rgba(8, 22, 31, 0.95);
+  border: 1px solid rgba(107, 209, 222, 0.52);
+  box-shadow: 0 10px 24px rgba(3, 10, 15, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+}
+
+.briefing-hover-tooltip[hidden] {
+  display: none;
+}
+
+.briefing-tooltip-head {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #f6f1e7;
+  border-bottom: 1px solid rgba(155, 194, 206, 0.18);
+  padding-bottom: 0.15rem;
+  margin-bottom: 0.05rem;
+}
+
+.briefing-tooltip-row {
+  font-size: 0.67rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.briefing-tooltip-current {
+  color: #49e39e;
+}
+
+.briefing-tooltip-wind {
+  color: #f2c14e;
+}
+
+.briefing-tooltip-eddy {
+  color: #8be8f9;
 }
 
 .briefing-hour-pills {

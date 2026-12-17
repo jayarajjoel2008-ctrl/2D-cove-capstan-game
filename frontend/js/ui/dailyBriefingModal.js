@@ -1,6 +1,8 @@
 (() => {
   const CC = (window.CoveCapstan = window.CoveCapstan || {});
 
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
   const RISK_COLORS = {
     Calm: '#43C98B',
     Choppy: '#6BD1DE',
@@ -8,9 +10,56 @@
     Redline: '#E45245',
   };
 
+  const CHART_PAD = { left: 38, right: 16, top: 22, bottom: 28 };
+
+  function createSvgEl(tag, attrs = {}) {
+    const el =
+      typeof document.createElementNS === 'function'
+        ? document.createElementNS(SVG_NS, tag)
+        : document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      el.setAttribute(k, String(v));
+    }
+    return el;
+  }
+
+  function getChartGeometry(width, height, hourCount) {
+    const plotW = Math.max(80, width - CHART_PAD.left - CHART_PAD.right);
+    const plotH = Math.max(70, height - CHART_PAD.top - CHART_PAD.bottom);
+    const colStep = plotW / Math.max(1, hourCount - 1);
+    return {
+      padL: CHART_PAD.left,
+      padR: CHART_PAD.right,
+      padT: CHART_PAD.top,
+      padB: CHART_PAD.bottom,
+      width,
+      height,
+      plotW,
+      plotH,
+      colStep,
+    };
+  }
+
   function getPointY(pct, padT, plotH) {
     const clamped = Math.max(0, Math.min(100, pct));
     return padT + plotH * (1 - clamped / 100);
+  }
+
+  function getCurrentWaveY(slot, index, geom, timeSec, reducedMotion) {
+    const ripple = reducedMotion
+      ? 0
+      : Math.sin(timeSec * 2.5 - index * 0.85) * (1.0 + (slot.currentIntensity / 100) * 2.2);
+    const raw = getPointY(slot.currentIntensity, geom.padT, geom.plotH) + ripple;
+    return Math.max(geom.padT + 2, Math.min(geom.padT + geom.plotH - 2, raw));
+  }
+
+  function isSquallSlot(slot, peakWeatherPct) {
+    return (
+      slot.weatherPhase === 'Heavy Rain' ||
+      slot.weatherPhase === 'Squall In' ||
+      slot.weatherIntensity >= 55 ||
+      (peakWeatherPct > 0 && slot.weatherIntensity === peakWeatherPct)
+    );
   }
 
   function traceSmoothCurve(ctx, points) {
@@ -34,14 +83,9 @@
     const slots = forecast.hours;
     if (!slots || slots.length === 0) return;
 
-    const padL = 38;
-    const padR = 16;
-    const padT = 22;
-    const padB = 28;
-    const plotW = Math.max(80, width - padL - padR);
-    const plotH = Math.max(70, height - padT - padB);
+    const geom = getChartGeometry(width, height, slots.length);
+    const { padL, padT, plotW, plotH, colStep } = geom;
     const n = slots.length;
-    const colStep = plotW / Math.max(1, n - 1);
 
     ctx.clearRect(0, 0, width, height);
 
@@ -100,7 +144,7 @@
         const barTop = padT + plotH - barH;
         const barLeft = x - barW * 0.5;
         const isHighRain = slot.weatherIntensity >= 68;
-        const isSelected = i === state.selectedHour;
+        const isSelected = i === state.selectedHour || i === state.hoveredHour;
 
         const barGrad = ctx.createLinearGradient(0, barTop, 0, padT + plotH);
         barGrad.addColorStop(
@@ -160,16 +204,10 @@
 
     // 2. Current Intensity Animated Wave Curve & Fill
     if (state.showCurrent) {
-      const wavePhase = state.reducedMotion ? 0 : state.timeSec * 2.5;
-      const currentPts = slots.map((slot, i) => {
-        const ripple = state.reducedMotion
-          ? 0
-          : Math.sin(wavePhase - i * 0.85) * (1.0 + (slot.currentIntensity / 100) * 2.2);
-        return {
-          x: padL + i * colStep,
-          y: Math.max(padT + 2, Math.min(padT + plotH - 2, getPointY(slot.currentIntensity, padT, plotH) + ripple)),
-        };
-      });
+      const currentPts = slots.map((slot, i) => ({
+        x: padL + i * colStep,
+        y: getCurrentWaveY(slot, i, geom, state.timeSec, state.reducedMotion),
+      }));
 
       ctx.save();
       ctx.beginPath();
@@ -195,27 +233,15 @@
       ctx.strokeStyle = '#49E39E';
       ctx.lineWidth = 2.6;
       ctx.stroke();
-
-      // Peak redline warning nodes along the current curve
-      for (let i = 0; i < currentPts.length; i++) {
-        const pt = currentPts[i];
-        const slot = slots[i];
-        if (slot.riskBand === 'Redline' || i === state.selectedHour) {
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, i === state.selectedHour ? 4.5 : 3.2, 0, Math.PI * 2);
-          ctx.fillStyle = RISK_COLORS[slot.riskBand] || '#49E39E';
-          ctx.fill();
-          ctx.strokeStyle = '#0D212C';
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-        }
-      }
       ctx.restore();
     }
 
-    // 3. Selected Hour Animated Vertical Scanline & Pulsing Beacon
-    const selIdx = Math.max(0, Math.min(n - 1, state.selectedHour));
-    const selSlot = slots[selIdx];
+    // 3. Active / Hovered Hour Vertical Scanline
+    const focusIdx =
+      state.hoveredHour !== null && state.hoveredHour !== undefined
+        ? state.hoveredHour
+        : state.selectedHour;
+    const selIdx = Math.max(0, Math.min(n - 1, focusIdx));
     const selX = padL + selIdx * colStep;
 
     ctx.save();
@@ -227,26 +253,6 @@
     ctx.lineTo(selX, padT + plotH);
     ctx.stroke();
     ctx.restore();
-
-    const pulse = state.reducedMotion ? 0 : 0.5 + 0.5 * Math.sin(state.timeSec * 4.2);
-    if (state.showCurrent) {
-      const selY = getPointY(selSlot.currentIntensity, padT, plotH);
-      ctx.beginPath();
-      ctx.arc(selX, selY, 6.5 + pulse * 3.5, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(73, 227, 158, ${(0.45 - pulse * 0.25).toFixed(2)})`;
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-    }
-    if (state.showWeather) {
-      const wY = getPointY(selSlot.weatherIntensity, padT, plotH);
-      ctx.beginPath();
-      ctx.arc(selX, wY, 4.2, 0, Math.PI * 2);
-      ctx.fillStyle = '#F2C14E';
-      ctx.fill();
-      ctx.strokeStyle = '#0D212C';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    }
 
     // 4. X-Axis Hour Labels
     ctx.font = '600 10px "IBM Plex Mono", monospace';
@@ -290,6 +296,7 @@
     }
     selectedHour = peakIdx;
 
+    let hoveredHour = null;
     let isPlaying = !reducedMotion;
     let showCurrent = true;
     let showWeather = true;
@@ -467,7 +474,151 @@
       'aria-label',
       'Animated 12-hour weather and current intensity breakdown graph'
     );
-    canvasWrap.appendChild(chartCanvas);
+
+    // Animated SVG Trend Points & Pulsing Squall Markers Overlay
+    const svgOverlay = createSvgEl('svg', {
+      class: 'briefing-svg-overlay',
+      'data-testid': 'daily-forecast-svg-overlay',
+      viewBox: '0 0 600 196',
+      preserveAspectRatio: 'none',
+      'aria-hidden': 'true',
+    });
+
+    const svgWeatherGroup = createSvgEl('g', {
+      'data-testid': 'briefing-svg-weather-group',
+    });
+    const svgCurrentGroup = createSvgEl('g', {
+      'data-testid': 'briefing-svg-current-group',
+    });
+    const svgSquallGroup = createSvgEl('g', {
+      'data-testid': 'briefing-svg-squall-group',
+    });
+
+    const currentPointNodes = [];
+    const weatherPointNodes = [];
+    const squallMarkerNodes = [];
+
+    function bindChartNodeEvents(node, hourIdx) {
+      node.addEventListener('mouseenter', () => setHoveredHour(hourIdx));
+      node.addEventListener('click', (e) => {
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
+        selectedHour = hourIdx;
+        hoveredHour = hourIdx;
+        isPlaying = false;
+        syncControlsAndDetail();
+      });
+    }
+
+    for (const slot of forecast.hours) {
+      const i = slot.hourIndex;
+      const delayStyle = `${i * 55}ms`;
+
+      // Weather trend point
+      const wxGroup = createSvgEl('g', {
+        class: 'briefing-svg-point briefing-svg-point-weather',
+        'data-testid': `briefing-svg-weather-point-${i}`,
+      });
+      wxGroup.style.animationDelay = delayStyle;
+      const wxHalo = createSvgEl('circle', {
+        class: 'briefing-svg-halo briefing-svg-halo-weather',
+        r: 7,
+      });
+      const wxCore = createSvgEl('circle', {
+        class: 'briefing-svg-core briefing-svg-core-weather',
+        r: 3.4,
+      });
+      wxGroup.appendChild(wxHalo);
+      wxGroup.appendChild(wxCore);
+      bindChartNodeEvents(wxGroup, i);
+      svgWeatherGroup.appendChild(wxGroup);
+      weatherPointNodes.push({ group: wxGroup, halo: wxHalo, core: wxCore, slot });
+
+      // Current trend point
+      const curGroup = createSvgEl('g', {
+        class: `briefing-svg-point briefing-svg-point-current${
+          slot.riskBand === 'Redline' ? ' briefing-svg-point-redline' : ''
+        }`,
+        'data-testid': `briefing-svg-current-point-${i}`,
+      });
+      curGroup.style.animationDelay = delayStyle;
+      const curHalo = createSvgEl('circle', {
+        class: 'briefing-svg-halo briefing-svg-halo-current',
+        r: 8.5,
+      });
+      const curCore = createSvgEl('circle', {
+        class: 'briefing-svg-core briefing-svg-core-current',
+        r: 4,
+      });
+      curCore.style.fill = RISK_COLORS[slot.riskBand] || '#49E39E';
+      curGroup.appendChild(curHalo);
+      curGroup.appendChild(curCore);
+      bindChartNodeEvents(curGroup, i);
+      svgCurrentGroup.appendChild(curGroup);
+      currentPointNodes.push({ group: curGroup, halo: curHalo, core: curCore, slot });
+
+      // Pulsing squall marker on active storm / squall hours
+      if (isSquallSlot(slot, forecast.peakWeatherPct)) {
+        const isSevere = slot.weatherPhase === 'Heavy Rain' || slot.weatherIntensity >= 70;
+        const sqGroup = createSvgEl('g', {
+          class: `briefing-squall-marker${isSevere ? ' briefing-squall-severe' : ''}`,
+          'data-testid': `briefing-squall-marker-${i}`,
+        });
+        sqGroup.style.animationDelay = `${(i % 4) * 220}ms`;
+        const sqRing = createSvgEl('circle', {
+          class: 'briefing-squall-pulse',
+          r: 10,
+        });
+        const sqRingInner = createSvgEl('circle', {
+          class: 'briefing-squall-pulse briefing-squall-pulse-delayed',
+          r: 6.5,
+        });
+        const sqDiamond = createSvgEl('polygon', {
+          class: 'briefing-squall-diamond',
+          points: '0,-5.5 5.5,0 0,5.5 -5.5,0',
+        });
+        sqGroup.appendChild(sqRing);
+        sqGroup.appendChild(sqRingInner);
+        sqGroup.appendChild(sqDiamond);
+        bindChartNodeEvents(sqGroup, i);
+        svgSquallGroup.appendChild(sqGroup);
+        squallMarkerNodes.push({
+          group: sqGroup,
+          ring: sqRing,
+          ringInner: sqRingInner,
+          diamond: sqDiamond,
+          slot,
+        });
+      }
+    }
+
+    svgOverlay.appendChild(svgWeatherGroup);
+    svgOverlay.appendChild(svgCurrentGroup);
+    svgOverlay.appendChild(svgSquallGroup);
+
+    // Floating Hover Tooltip showing exact knot speeds
+    const tooltipEl = document.createElement('div');
+    tooltipEl.className = 'briefing-hover-tooltip font-mono-tabular';
+    tooltipEl.dataset.testid = 'briefing-hover-tooltip';
+    tooltipEl.hidden = true;
+
+    const tooltipHead = document.createElement('div');
+    tooltipHead.className = 'briefing-tooltip-head';
+    tooltipHead.dataset.testid = 'briefing-tooltip-head';
+
+    const tooltipCurKnots = document.createElement('div');
+    tooltipCurKnots.className = 'briefing-tooltip-row briefing-tooltip-current';
+    tooltipCurKnots.dataset.testid = 'briefing-tooltip-current-knots';
+
+    const tooltipWindKnots = document.createElement('div');
+    tooltipWindKnots.className = 'briefing-tooltip-row briefing-tooltip-wind';
+    tooltipWindKnots.dataset.testid = 'briefing-tooltip-wind-knots';
+
+    const tooltipEddy = document.createElement('div');
+    tooltipEddy.className = 'briefing-tooltip-row briefing-tooltip-eddy';
+    tooltipEddy.dataset.testid = 'briefing-tooltip-eddy';
+
+    tooltipEl.append(tooltipHead, tooltipCurKnots, tooltipWindKnots, tooltipEddy);
+    canvasWrap.append(chartCanvas, svgOverlay, tooltipEl);
 
     // Interactive Hour Pills
     const hourPillsWrap = document.createElement('div');
@@ -624,12 +775,14 @@
       if (showCurrent && !showWeather) showWeather = true;
       showCurrent = !showCurrent;
       syncControlsAndDetail();
+      renderCanvasFrame();
     });
 
     toggleWeatherBtn.addEventListener('click', () => {
       if (showWeather && !showCurrent) showCurrent = true;
       showWeather = !showWeather;
       syncControlsAndDetail();
+      renderCanvasFrame();
     });
 
     playBtn.addEventListener('click', () => {
@@ -638,49 +791,182 @@
       syncControlsAndDetail();
     });
 
-    function selectHourFromPointer(clientX) {
+    function resolveHourFromPointer(clientX) {
       const rect = chartCanvas.getBoundingClientRect();
-      const w = rect.width || chartCanvas.clientWidth || 560;
-      const padL = 38;
-      const padR = 16;
-      const plotW = Math.max(80, w - padL - padR);
-      const localX = clientX - (rect.left || 0) - padL;
-      const frac = Math.max(0, Math.min(1, localX / plotW));
-      const idx = Math.round(frac * (forecast.hours.length - 1));
-      if (idx !== selectedHour) {
-        selectedHour = idx;
-        isPlaying = false;
-        syncControlsAndDetail();
+      const w = rect.width || chartCanvas.clientWidth || 600;
+      const geom = getChartGeometry(w, rect.height || chartCanvas.clientHeight || 196, forecast.hours.length);
+      const localX = clientX - (rect.left || 0) - geom.padL;
+      const frac = Math.max(0, Math.min(1, localX / geom.plotW));
+      return Math.round(frac * (forecast.hours.length - 1));
+    }
+
+    function syncTooltip(geom) {
+      if (hoveredHour === null || hoveredHour === undefined) {
+        tooltipEl.hidden = true;
+        return;
+      }
+      const idx = Math.max(0, Math.min(forecast.hours.length - 1, hoveredHour));
+      const slot = forecast.hours[idx];
+      if (!slot) {
+        tooltipEl.hidden = true;
+        return;
+      }
+
+      tooltipEl.hidden = false;
+      tooltipHead.textContent = `${slot.hourLabel} · ${slot.weatherPhase}`;
+      tooltipHead.style.color = RISK_COLORS[slot.riskBand] || '#EEF5F7';
+      tooltipCurKnots.textContent = `Current: ${slot.driftKnots.toFixed(2)} kt (${slot.currentIntensity}%)`;
+      tooltipWindKnots.textContent = `Wind: ${slot.windKnots} kt (${slot.weatherIntensity}%)`;
+      tooltipEddy.textContent = `Eddy: ${slot.eddyActivityPct}% · ${slot.riskBand}`;
+
+      const chartGeom =
+        geom ||
+        getChartGeometry(
+          chartCanvas.clientWidth || canvasWrap.clientWidth || 600,
+          chartCanvas.clientHeight || 196,
+          forecast.hours.length
+        );
+      const x = chartGeom.padL + idx * chartGeom.colStep;
+      const curY = getCurrentWaveY(slot, idx, chartGeom, timeSec, reducedMotion);
+      const wxY = getPointY(slot.weatherIntensity, chartGeom.padT, chartGeom.plotH);
+      const anchorY = Math.min(curY, wxY);
+      const tipW = 186;
+      const tipH = 82;
+      const leftPx =
+        x > chartGeom.width * 0.56
+          ? Math.max(8, x - tipW - 12)
+          : Math.min(chartGeom.width - tipW - 8, x + 12);
+      const topPx = Math.max(8, Math.min(chartGeom.height - tipH - 8, anchorY - 26));
+      tooltipEl.style.left = `${Math.round(leftPx)}px`;
+      tooltipEl.style.top = `${Math.round(topPx)}px`;
+    }
+
+    function syncSvgOverlay(geom) {
+      const n = forecast.hours.length;
+      svgOverlay.setAttribute('viewBox', `0 0 ${geom.width} ${geom.height}`);
+      svgCurrentGroup.style.display = showCurrent ? '' : 'none';
+      svgWeatherGroup.style.display = showWeather ? '' : 'none';
+      svgSquallGroup.style.display = showWeather ? '' : 'none';
+
+      const reveal = reducedMotion ? 1 : revealProgress;
+      const focusIdx =
+        hoveredHour !== null && hoveredHour !== undefined ? hoveredHour : selectedHour;
+
+      for (const node of currentPointNodes) {
+        const i = node.slot.hourIndex;
+        const x = geom.padL + i * geom.colStep;
+        const y = getCurrentWaveY(node.slot, i, geom, timeSec, reducedMotion);
+        const pointReveal = Math.max(0, Math.min(1, reveal * (n + 0.5) - i));
+        const isActive = i === selectedHour;
+        const isHovered = i === hoveredHour;
+        const scale = isHovered ? 1.32 : isActive ? 1.18 : 1;
+
+        node.group.setAttribute(
+          'transform',
+          `translate(${x.toFixed(2)}, ${y.toFixed(2)}) scale(${scale})`
+        );
+        node.group.style.opacity = pointReveal.toFixed(2);
+        node.group.classList.toggle('briefing-svg-point-active', isActive);
+        node.group.classList.toggle('briefing-svg-point-hovered', isHovered);
+      }
+
+      for (const node of weatherPointNodes) {
+        const i = node.slot.hourIndex;
+        const x = geom.padL + i * geom.colStep;
+        const y = getPointY(node.slot.weatherIntensity, geom.padT, geom.plotH);
+        const pointReveal = Math.max(0, Math.min(1, reveal * (n + 0.5) - i));
+        const isActive = i === selectedHour;
+        const isHovered = i === hoveredHour;
+        const scale = isHovered ? 1.28 : isActive ? 1.15 : 1;
+
+        node.group.setAttribute(
+          'transform',
+          `translate(${x.toFixed(2)}, ${y.toFixed(2)}) scale(${scale})`
+        );
+        node.group.style.opacity = pointReveal.toFixed(2);
+        node.group.classList.toggle('briefing-svg-point-active', isActive);
+        node.group.classList.toggle('briefing-svg-point-hovered', isHovered);
+      }
+
+      for (const sq of squallMarkerNodes) {
+        const i = sq.slot.hourIndex;
+        const x = geom.padL + i * geom.colStep;
+        const y = getPointY(sq.slot.weatherIntensity, geom.padT, geom.plotH);
+        const pointReveal = Math.max(0, Math.min(1, reveal * (n + 0.5) - i));
+        sq.group.setAttribute('transform', `translate(${x.toFixed(2)}, ${y.toFixed(2)})`);
+        sq.group.style.opacity = pointReveal.toFixed(2);
+        sq.group.classList.toggle('briefing-squall-focused', i === focusIdx);
       }
     }
 
-    chartCanvas.addEventListener('click', (e) => {
+    function setHoveredHour(idx) {
+      const clamped =
+        idx === null || idx === undefined
+          ? null
+          : Math.max(0, Math.min(forecast.hours.length - 1, idx));
+      hoveredHour = clamped;
+      syncTooltip();
+      renderCanvasFrame();
+    }
+
+    function selectHourFromPointer(clientX) {
+      const idx = resolveHourFromPointer(clientX);
+      if (idx !== selectedHour) {
+        selectedHour = idx;
+      }
+      hoveredHour = idx;
+      isPlaying = false;
+      syncControlsAndDetail();
+      syncTooltip();
+      renderCanvasFrame();
+    }
+
+    canvasWrap.addEventListener('mousemove', (e) => {
+      if (typeof e.clientX === 'number') {
+        setHoveredHour(resolveHourFromPointer(e.clientX));
+      }
+    });
+
+    canvasWrap.addEventListener('mouseleave', () => {
+      setHoveredHour(null);
+    });
+
+    canvasWrap.addEventListener('click', (e) => {
       if (typeof e.clientX === 'number') {
         selectHourFromPointer(e.clientX);
       }
     });
 
     function renderCanvasFrame() {
-      const ctx = chartCanvas.getContext && chartCanvas.getContext('2d');
-      if (!ctx) return;
       const cssW = chartCanvas.clientWidth || canvasWrap.clientWidth || 600;
-      const cssH = chartCanvas.clientHeight || 190;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const targetW = Math.max(1, Math.round(cssW * dpr));
-      const targetH = Math.max(1, Math.round(cssH * dpr));
-      if (chartCanvas.width !== targetW || chartCanvas.height !== targetH) {
-        chartCanvas.width = targetW;
-        chartCanvas.height = targetH;
+      const cssH = chartCanvas.clientHeight || 196;
+      const geom = getChartGeometry(cssW, cssH, forecast.hours.length);
+
+      const ctx = chartCanvas.getContext && chartCanvas.getContext('2d');
+      if (ctx) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const targetW = Math.max(1, Math.round(cssW * dpr));
+        const targetH = Math.max(1, Math.round(cssH * dpr));
+        if (chartCanvas.width !== targetW || chartCanvas.height !== targetH) {
+          chartCanvas.width = targetW;
+          chartCanvas.height = targetH;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawForecastChart(ctx, cssW, cssH, forecast, {
+          selectedHour,
+          hoveredHour,
+          showCurrent,
+          showWeather,
+          revealProgress,
+          timeSec,
+          reducedMotion,
+        });
       }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawForecastChart(ctx, cssW, cssH, forecast, {
-        selectedHour,
-        showCurrent,
-        showWeather,
-        revealProgress,
-        timeSec,
-        reducedMotion,
-      });
+
+      syncSvgOverlay(geom);
+      if (hoveredHour !== null) {
+        syncTooltip(geom);
+      }
     }
 
     syncControlsAndDetail();
