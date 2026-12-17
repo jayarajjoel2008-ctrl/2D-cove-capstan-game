@@ -105,8 +105,46 @@
     };
   }
 
+  const BELL_PROFILES = {
+    surge: { baseFreqHz: 587.33, strikes: 2, gainMult: 1.08, strikeDelaySec: 0.19 },
+    peak_shift: { baseFreqHz: 587.33, strikes: 2, gainMult: 1.04, strikeDelaySec: 0.19 },
+    telegraph: { baseFreqHz: 659.25, strikes: 1, gainMult: 0.92, strikeDelaySec: 0 },
+    onset: { baseFreqHz: 659.25, strikes: 1, gainMult: 0.95, strikeDelaySec: 0 },
+    squall_marker: { baseFreqHz: 698.46, strikes: 1, gainMult: 0.88, strikeDelaySec: 0 },
+    calm: { baseFreqHz: 739.99, strikes: 1, gainMult: 0.72, strikeDelaySec: 0 },
+    dissipate: { baseFreqHz: 739.99, strikes: 1, gainMult: 0.76, strikeDelaySec: 0 },
+  };
+
+  function computeShipBellParams(kind = 'onset', intensity = 0.8) {
+    const profile = BELL_PROFILES[kind] || BELL_PROFILES.onset;
+    const strength = clamp01(Number.isFinite(intensity) ? intensity : 0.8);
+    const dynamicScale = (0.72 + strength * 0.36) * profile.gainMult;
+    const f0 = profile.baseFreqHz;
+
+    // Cast-bronze ship's bell inharmonic partials (hum, prime, minor-third tierce, quint, nominal, sparkle)
+    const partials = [
+      { ratio: 0.5, freqHz: Number((f0 * 0.5).toFixed(2)), gain: Number((0.055 * dynamicScale).toFixed(4)), durationSec: 1.35 },
+      { ratio: 1.0, freqHz: Number(f0.toFixed(2)), gain: Number((0.095 * dynamicScale).toFixed(4)), durationSec: 1.15 },
+      { ratio: 1.189, freqHz: Number((f0 * 1.189).toFixed(2)), gain: Number((0.068 * dynamicScale).toFixed(4)), durationSec: 0.88 },
+      { ratio: 1.505, freqHz: Number((f0 * 1.505).toFixed(2)), gain: Number((0.044 * dynamicScale).toFixed(4)), durationSec: 0.64 },
+      { ratio: 2.008, freqHz: Number((f0 * 2.008).toFixed(2)), gain: Number((0.036 * dynamicScale).toFixed(4)), durationSec: 0.46 },
+      { ratio: 2.98, freqHz: Number((f0 * 2.98).toFixed(2)), gain: Number((0.02 * dynamicScale).toFixed(4)), durationSec: 0.24 },
+    ];
+
+    return {
+      kind: profile === BELL_PROFILES[kind] ? kind : 'onset',
+      baseFreqHz: f0,
+      strikes: profile.strikes,
+      strikeDelaySec: profile.strikeDelaySec,
+      clapperHz: Math.round(f0 * 5.2),
+      clapperGain: Number((0.065 * dynamicScale).toFixed(4)),
+      partials,
+    };
+  }
+
   CC.computeRatchetVoiceParams = computeRatchetVoiceParams;
   CC.computeSteamVentParams = computeSteamVentParams;
   CC.computeTideSurgeParams = computeTideSurgeParams;
   CC.computeRainBedParams = computeRainBedParams;
+  CC.computeShipBellParams = computeShipBellParams;
 })();

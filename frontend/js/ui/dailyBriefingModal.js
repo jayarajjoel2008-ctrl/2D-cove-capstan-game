@@ -304,6 +304,7 @@
     dailyConfig,
     dailyClearedToday,
     salvageMultInfo,
+    onReachForecastNode,
     onStartDaily,
     onClose,
   }) {
@@ -555,14 +556,39 @@
     const squallMarkerNodes = [];
     const transitionMarkerNodes = [];
 
+    let lastChimedHour = -1;
+
+    function notifyForecastNodeIfMarked(hourIdx) {
+      if (typeof onReachForecastNode !== 'function') return;
+      if (hourIdx === lastChimedHour) return;
+      const slot = forecast.hours[hourIdx];
+      if (!slot) return;
+      const transitionKind = getSquallTransitionKind(forecast.hours, hourIdx);
+      const isSquall = isSquallSlot(slot, forecast.peakWeatherPct);
+      if (transitionKind || isSquall) {
+        lastChimedHour = hourIdx;
+        onReachForecastNode({ hourIndex: hourIdx, transitionKind, isSquall, slot });
+      }
+    }
+
+    function selectHourIndex(hourIdx, pausePlayback = true) {
+      const clamped = Math.max(0, Math.min(forecast.hours.length - 1, hourIdx));
+      selectedHour = clamped;
+      if (pausePlayback) {
+        isPlaying = false;
+      }
+      syncControlsAndDetail();
+      notifyForecastNodeIfMarked(clamped);
+    }
+
     function bindChartNodeEvents(node, hourIdx) {
       node.addEventListener('mouseenter', () => setHoveredHour(hourIdx));
       node.addEventListener('click', (e) => {
         if (typeof e.stopPropagation === 'function') e.stopPropagation();
-        selectedHour = hourIdx;
         hoveredHour = hourIdx;
-        isPlaying = false;
-        syncControlsAndDetail();
+        selectHourIndex(hourIdx, true);
+        syncTooltip();
+        renderCanvasFrame();
       });
     }
 
@@ -742,9 +768,8 @@
 
       pill.append(hrSpan, dotSpan);
       pill.addEventListener('click', () => {
-        selectedHour = slot.hourIndex;
-        isPlaying = false;
-        syncControlsAndDetail();
+        selectHourIndex(slot.hourIndex, true);
+        renderCanvasFrame();
       });
       hourPillsWrap.appendChild(pill);
       hourPillButtons.push(pill);
@@ -1023,12 +1048,8 @@
 
     function selectHourFromPointer(clientX) {
       const idx = resolveHourFromPointer(clientX);
-      if (idx !== selectedHour) {
-        selectedHour = idx;
-      }
       hoveredHour = idx;
-      isPlaying = false;
-      syncControlsAndDetail();
+      selectHourIndex(idx, true);
       syncTooltip();
       renderCanvasFrame();
     }
@@ -1120,8 +1141,7 @@
         playAccum += dt;
         if (playAccum >= 1.15) {
           playAccum = 0;
-          selectedHour = (selectedHour + 1) % forecast.hours.length;
-          syncControlsAndDetail();
+          selectHourIndex((selectedHour + 1) % forecast.hours.length, false);
         }
       }
 

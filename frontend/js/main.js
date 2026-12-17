@@ -297,6 +297,13 @@
                 dailyConfig: dailyChallengeConfig,
                 dailyClearedToday: progress.dailyClearedDates.includes(dailyDateKey),
                 salvageMultInfo,
+                onReachForecastNode: ({ transitionKind, slot }) => {
+                  if (muted) return;
+                  sound.unlock();
+                  const bellKind = transitionKind || 'squall_marker';
+                  const intensity = Math.max(0.55, (slot.weatherIntensity || 60) / 100);
+                  sound.playShipBellChime(bellKind, intensity);
+                },
                 onStartDaily: () => {
                   dailyBriefingOpen = false;
                   startDailyChallenge();

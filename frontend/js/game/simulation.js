@@ -247,6 +247,12 @@
           state.currentDriftMult = 1;
           state.currentSurgeIntensity = 1;
         }
+        events.push({
+          type: 'current_calm',
+          x: state.barge.x,
+          y: lvl.waterLevelY,
+          intensity: 0.45,
+        });
       }
     }
 
@@ -259,7 +265,7 @@
     state.currentStrength += (targetStrength - state.currentStrength) * Math.min(1, dt * 4.5);
   }
 
-  function updateWeatherCycle(state, dt) {
+  function updateWeatherCycle(state, dt, events) {
     const w = state.weather;
     if (!w) return;
     w.timer -= dt;
@@ -270,15 +276,42 @@
         w.phase = 'squall_in';
         w.phaseDuration = 3.2;
         w.timer = 3.2;
+        if (Array.isArray(events) && state.outcome === 'none') {
+          events.push({
+            type: 'weather_squall_transition',
+            kind: 'onset',
+            x: CC.WORLD_WIDTH * 0.5,
+            y: state.level.waterLevelY,
+            intensity: 0.72,
+          });
+        }
       } else if (w.phase === 'squall_in') {
         w.phase = 'rain';
         w.phaseDuration = 8.5;
         w.timer = 8.5;
         w.nextFlashTimer = 1.6;
+        if (Array.isArray(events) && state.outcome === 'none') {
+          events.push({
+            type: 'weather_squall_transition',
+            kind: 'peak_shift',
+            x: CC.WORLD_WIDTH * 0.5,
+            y: state.level.waterLevelY,
+            intensity: 0.94,
+          });
+        }
       } else if (w.phase === 'rain') {
         w.phase = 'squall_out';
         w.phaseDuration = 3.4;
         w.timer = 3.4;
+        if (Array.isArray(events) && state.outcome === 'none') {
+          events.push({
+            type: 'weather_squall_transition',
+            kind: 'dissipate',
+            x: CC.WORLD_WIDTH * 0.5,
+            y: state.level.waterLevelY,
+            intensity: 0.58,
+          });
+        }
       } else {
         w.phase = 'clear';
         w.phaseDuration = 8.5;
@@ -642,7 +675,7 @@
     resolvePlatforms(state, prevY, events);
 
     updateCurrentCycle(state, dt, events);
-    updateWeatherCycle(state, dt);
+    updateWeatherCycle(state, dt, events);
     updateEddies(state, dt, events);
 
     const activeNearby = findNearbyCapstan(state);

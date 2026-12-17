@@ -170,11 +170,20 @@
             this._playOceanWaveSwell(0.75, 220, 760, 0.12);
             this._playTone(196, 194, 0.45, 'sine', 0.09, 0.05);
             this._playTone(392, 388, 0.35, 'triangle', 0.045, 0.05);
+            this.playShipBellChime('telegraph', ev.intensity ?? 0.6);
             break;
           case 'current_surge':
             this._playOceanWaveSwell(0.95, 1350, 340, 0.19);
             this._playTone(112, 64, 0.48, 'sawtooth', 0.07);
             this._playTone(76, 52, 0.55, 'sine', 0.12);
+            this.playShipBellChime('surge', ev.intensity ?? 0.9);
+            break;
+          case 'current_calm':
+            this._playOceanWaveSwell(0.65, 520, 210, 0.08);
+            this.playShipBellChime('calm', ev.intensity ?? 0.45);
+            break;
+          case 'weather_squall_transition':
+            this.playShipBellChime(ev.kind || 'onset', ev.intensity ?? 0.75);
             break;
           case 'eddy_telegraph':
             this._playOceanWaveSwell(0.45, 360, 1180, 0.1);
@@ -390,6 +399,63 @@
       }
     }
 
+    playShipBellChime(kind = 'onset', intensity = 0.8) {
+      if (this.muted || !this.ctx || !this.compressor) return false;
+      const params =
+        typeof CC.computeShipBellParams === 'function'
+          ? CC.computeShipBellParams(kind, intensity)
+          : null;
+      if (!params) return false;
+
+      for (let strike = 0; strike < params.strikes; strike++) {
+        this._triggerBellStrike(params, strike * params.strikeDelaySec);
+      }
+      return true;
+    }
+
+    _triggerBellStrike(params, delaySec = 0) {
+      if (!this.ctx || !this.compressor) return;
+      const now = this.ctx.currentTime + delaySec;
+
+      // Cast-bronze clapper strike transient
+      if (this.whiteNoiseBuffer) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.whiteNoiseBuffer;
+        src.loop = true;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(params.clapperHz, now);
+        filter.Q.setValueAtTime(4.2, now);
+
+        const clapperGain = this.ctx.createGain();
+        clapperGain.gain.setValueAtTime(0.0001, now);
+        clapperGain.gain.linearRampToValueAtTime(params.clapperGain, now + 0.002);
+        clapperGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.022);
+
+        src.connect(filter);
+        filter.connect(clapperGain);
+        clapperGain.connect(this.compressor);
+        if (this.beds && this.beds.burstReverbSend) {
+          clapperGain.connect(this.beds.burstReverbSend);
+        }
+        src.start(now, Math.random() * 0.8, 0.04);
+      }
+
+      // Inharmonic bronze bell partials with harbor cove reverb tail
+      for (const partial of params.partials) {
+        this._playTone(
+          partial.freqHz,
+          partial.freqHz * 0.996,
+          partial.durationSec,
+          'sine',
+          partial.gain,
+          delaySec,
+          true
+        );
+      }
+    }
+
     _playCapstanRatchetClick(wrapRatio, pressureRatio) {
       const jitter = 0.94 + Math.random() * 0.12;
       const v = CC.computeRatchetVoiceParams(wrapRatio, pressureRatio, jitter);
@@ -463,7 +529,7 @@
       src.start(now, offset, duration + 0.04);
     }
 
-    _playTone(freqStart, freqEnd, duration, type, volume, delay = 0) {
+    _playTone(freqStart, freqEnd, duration, type, volume, delay = 0, sendToReverb = false) {
       if (!this.ctx || !this.compressor) return;
       const now = this.ctx.currentTime + delay;
       const osc = this.ctx.createOscillator();
@@ -478,6 +544,9 @@
       gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
       osc.connect(gain);
       gain.connect(this.compressor);
+      if (sendToReverb && this.beds && this.beds.burstReverbSend) {
+        gain.connect(this.beds.burstReverbSend);
+      }
       osc.start(now);
       osc.stop(now + duration + 0.02);
     }
