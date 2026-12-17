@@ -2295,6 +2295,81 @@ input {
   stroke-width: 1.6;
 }
 
+.briefing-squall-transition {
+  pointer-events: all;
+  cursor: pointer;
+  transition: opacity 180ms ease;
+}
+
+.briefing-transition-ripple {
+  fill: none;
+  stroke-width: 1.7;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: squallTransitionRipple 2.1s cubic-bezier(0.16, 0.84, 0.44, 1) infinite;
+}
+
+.briefing-transition-ripple-mid {
+  animation-delay: 0.65s;
+}
+
+.briefing-transition-ripple-inner {
+  animation-delay: 1.3s;
+}
+
+.briefing-transition-chevron {
+  stroke: #0d212c;
+  stroke-width: 1;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.briefing-transition-onset .briefing-transition-ripple {
+  stroke: #8be8f9;
+  filter: drop-shadow(0 0 6px rgba(139, 232, 249, 0.72));
+}
+
+.briefing-transition-onset .briefing-transition-chevron {
+  fill: #8be8f9;
+}
+
+.briefing-transition-peak_shift .briefing-transition-ripple {
+  stroke: #ff8f4c;
+  filter: drop-shadow(0 0 7px rgba(255, 143, 76, 0.78));
+}
+
+.briefing-transition-peak_shift .briefing-transition-chevron {
+  fill: #ff8f4c;
+}
+
+.briefing-transition-dissipate .briefing-transition-ripple {
+  stroke: #49e39e;
+  filter: drop-shadow(0 0 6px rgba(73, 227, 158, 0.72));
+}
+
+.briefing-transition-dissipate .briefing-transition-chevron {
+  fill: #49e39e;
+}
+
+.briefing-squall-transition.briefing-squall-focused .briefing-transition-chevron {
+  stroke: #f6f1e7;
+  stroke-width: 1.4;
+}
+
+@keyframes squallTransitionRipple {
+  0% {
+    transform: scale(0.42);
+    opacity: 0.95;
+  }
+  70% {
+    opacity: 0.42;
+  }
+  100% {
+    transform: scale(1.95);
+    opacity: 0;
+  }
+}
+
 @keyframes briefingPointPulse {
   0%,
   100% {

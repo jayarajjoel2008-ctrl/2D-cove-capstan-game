@@ -62,6 +62,39 @@
     );
   }
 
+  function getSquallTransitionKind(slots, index) {
+    const slot = slots[index];
+    if (!slot) return null;
+    const prev = index > 0 ? slots[index - 1] : null;
+
+    if (!prev) {
+      if (slot.weatherPhase === 'Squall In' || slot.weatherPhase === 'Heavy Rain') {
+        return 'onset';
+      }
+      return null;
+    }
+
+    if (prev.weatherPhase === slot.weatherPhase) return null;
+
+    if (slot.weatherPhase === 'Heavy Rain') {
+      return 'peak_shift';
+    }
+    if (
+      slot.weatherPhase === 'Squall In' ||
+      (prev.weatherPhase === 'Clear' && slot.weatherIntensity >= 44)
+    ) {
+      return 'onset';
+    }
+    if (
+      slot.weatherPhase === 'Squall Out' ||
+      prev.weatherPhase === 'Heavy Rain' ||
+      prev.weatherPhase === 'Squall Out'
+    ) {
+      return 'dissipate';
+    }
+    return null;
+  }
+
   function traceSmoothCurve(ctx, points) {
     if (points.length === 0) return;
     ctx.moveTo(points[0].x, points[0].y);
@@ -484,6 +517,26 @@
       'aria-hidden': 'true',
     });
 
+    const svgDefs = createSvgEl('defs');
+    const glowFilter = createSvgEl('filter', {
+      id: 'squall-ripple-glow',
+      x: '-60%',
+      y: '-60%',
+      width: '220%',
+      height: '220%',
+    });
+    const blurNode = createSvgEl('feGaussianBlur', {
+      stdDeviation: '2.6',
+      result: 'coloredBlur',
+    });
+    const mergeNode = createSvgEl('feMerge');
+    mergeNode.appendChild(createSvgEl('feMergeNode', { in: 'coloredBlur' }));
+    mergeNode.appendChild(createSvgEl('feMergeNode', { in: 'SourceGraphic' }));
+    glowFilter.appendChild(blurNode);
+    glowFilter.appendChild(mergeNode);
+    svgDefs.appendChild(glowFilter);
+    svgOverlay.appendChild(svgDefs);
+
     const svgWeatherGroup = createSvgEl('g', {
       'data-testid': 'briefing-svg-weather-group',
     });
@@ -493,10 +546,14 @@
     const svgSquallGroup = createSvgEl('g', {
       'data-testid': 'briefing-svg-squall-group',
     });
+    const svgTransitionGroup = createSvgEl('g', {
+      'data-testid': 'briefing-svg-transition-group',
+    });
 
     const currentPointNodes = [];
     const weatherPointNodes = [];
     const squallMarkerNodes = [];
+    const transitionMarkerNodes = [];
 
     function bindChartNodeEvents(node, hourIdx) {
       node.addEventListener('mouseenter', () => setHoveredHour(hourIdx));
@@ -567,10 +624,12 @@
         const sqRing = createSvgEl('circle', {
           class: 'briefing-squall-pulse',
           r: 10,
+          filter: 'url(#squall-ripple-glow)',
         });
         const sqRingInner = createSvgEl('circle', {
           class: 'briefing-squall-pulse briefing-squall-pulse-delayed',
           r: 6.5,
+          filter: 'url(#squall-ripple-glow)',
         });
         const sqDiamond = createSvgEl('polygon', {
           class: 'briefing-squall-diamond',
@@ -589,11 +648,53 @@
           slot,
         });
       }
+
+      // Glowing SVG ripple pulses on squall phase transition nodes
+      const transitionKind = getSquallTransitionKind(forecast.hours, i);
+      if (transitionKind) {
+        const trGroup = createSvgEl('g', {
+          class: `briefing-squall-transition briefing-transition-${transitionKind}`,
+          'data-testid': `briefing-squall-transition-${i}`,
+          'data-transition': transitionKind,
+        });
+        const trOuter = createSvgEl('circle', {
+          class: 'briefing-transition-ripple briefing-transition-ripple-outer',
+          r: 13.5,
+          filter: 'url(#squall-ripple-glow)',
+        });
+        const trMid = createSvgEl('circle', {
+          class: 'briefing-transition-ripple briefing-transition-ripple-mid',
+          r: 9.5,
+          filter: 'url(#squall-ripple-glow)',
+        });
+        const trInner = createSvgEl('circle', {
+          class: 'briefing-transition-ripple briefing-transition-ripple-inner',
+          r: 6,
+          filter: 'url(#squall-ripple-glow)',
+        });
+        const chevronPts =
+          transitionKind === 'dissipate'
+            ? '-4,-2 0,3.5 4,-2 2,-2 0,0.8 -2,-2'
+            : '-4,2 0,-3.5 4,2 2,2 0,-0.8 -2,2';
+        const trCore = createSvgEl('polygon', {
+          class: 'briefing-transition-chevron',
+          points: chevronPts,
+          filter: 'url(#squall-ripple-glow)',
+        });
+        trGroup.appendChild(trOuter);
+        trGroup.appendChild(trMid);
+        trGroup.appendChild(trInner);
+        trGroup.appendChild(trCore);
+        bindChartNodeEvents(trGroup, i);
+        svgTransitionGroup.appendChild(trGroup);
+        transitionMarkerNodes.push({ group: trGroup, slot, transitionKind });
+      }
     }
 
     svgOverlay.appendChild(svgWeatherGroup);
     svgOverlay.appendChild(svgCurrentGroup);
     svgOverlay.appendChild(svgSquallGroup);
+    svgOverlay.appendChild(svgTransitionGroup);
 
     // Floating Hover Tooltip showing exact knot speeds
     const tooltipEl = document.createElement('div');
@@ -847,6 +948,7 @@
       svgCurrentGroup.style.display = showCurrent ? '' : 'none';
       svgWeatherGroup.style.display = showWeather ? '' : 'none';
       svgSquallGroup.style.display = showWeather ? '' : 'none';
+      svgTransitionGroup.style.display = showWeather ? '' : 'none';
 
       const reveal = reducedMotion ? 1 : revealProgress;
       const focusIdx =
@@ -896,6 +998,16 @@
         sq.group.setAttribute('transform', `translate(${x.toFixed(2)}, ${y.toFixed(2)})`);
         sq.group.style.opacity = pointReveal.toFixed(2);
         sq.group.classList.toggle('briefing-squall-focused', i === focusIdx);
+      }
+
+      for (const tr of transitionMarkerNodes) {
+        const i = tr.slot.hourIndex;
+        const x = geom.padL + i * geom.colStep;
+        const y = getPointY(tr.slot.weatherIntensity, geom.padT, geom.plotH);
+        const pointReveal = Math.max(0, Math.min(1, reveal * (n + 0.5) - i));
+        tr.group.setAttribute('transform', `translate(${x.toFixed(2)}, ${y.toFixed(2)})`);
+        tr.group.style.opacity = pointReveal.toFixed(2);
+        tr.group.classList.toggle('briefing-squall-focused', i === focusIdx);
       }
     }
 
