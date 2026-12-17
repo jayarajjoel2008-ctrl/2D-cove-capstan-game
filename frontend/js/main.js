@@ -29,7 +29,6 @@
               new Set(parsed.dailyClearedDates.filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)))
             )
           : [];
-        const crestWatermark = CC.normalizeCrestWatermark(parsed.crestWatermark);
         return {
           highestUnlockedLevel:
             typeof parsed.highestUnlockedLevel === 'number'
@@ -43,7 +42,6 @@
           logbookStats,
           unlockedAchievements,
           dailyClearedDates,
-          crestWatermark,
         };
       }
     } catch {
@@ -59,7 +57,6 @@
       logbookStats: CC.normalizeLogbookStats(null),
       unlockedAchievements: [],
       dailyClearedDates: [],
-      crestWatermark: CC.normalizeCrestWatermark(null),
     };
   }
 
@@ -260,8 +257,6 @@
               CC.createSkinModal({
                 unlockedSkins: progress.unlockedSkins,
                 selectedSkin: progress.selectedSkin,
-                crestWatermark: progress.crestWatermark,
-                onUpdateWatermark: handleUpdateWatermark,
                 onUnlock: handleUnlockSkin,
                 onSelect: handleSelectSkin,
                 onClose: handleCloseSkins,
@@ -532,22 +527,6 @@
     function handleCloseSkins() {
       skinMenuOpen = false;
       renderOverlay(true);
-    }
-
-    function handleUpdateWatermark(partialWatermark, skipRebuild = false) {
-      const nextWatermark = CC.normalizeCrestWatermark({
-        ...progress.crestWatermark,
-        ...partialWatermark,
-      });
-      progress = {
-        ...progress,
-        crestWatermark: nextWatermark,
-      };
-      saveProgress(progress);
-      if (!skipRebuild) {
-        renderOverlay(true);
-      }
-      return nextWatermark;
     }
 
     function handleOpenShop() {
@@ -1131,7 +1110,6 @@
               logbookStats: nextLogbookStats,
               unlockedAchievements: logbookResult.allUnlocked,
               dailyClearedDates: nextDailyClearedDates,
-              crestWatermark: progress.crestWatermark,
             };
             saveProgress(progress);
           } else {
