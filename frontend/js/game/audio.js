@@ -197,6 +197,13 @@
             this._playOceanWaveSwell(0.32, 1200, 360, 0.18);
             this._playTone(195, 82, 0.2, 'sawtooth', 0.13);
             break;
+          case 'barge_dock_slam': {
+            const slamAmt = Math.max(0.35, Math.min(1, ev.intensity ?? 0.8));
+            this._playOceanWaveSwell(0.42 + slamAmt * 0.18, 1650, 320, 0.14 + slamAmt * 0.08);
+            this._playTone(104, 44, 0.24, 'triangle', 0.14 + slamAmt * 0.06);
+            this._playFilteredNoise(0.11, 1900, 1.4, 0.09 + slamAmt * 0.05, 'bandpass', false);
+            break;
+          }
           case 'pressure_warn':
             this._playTone(860, 810, 0.08, 'square', 0.065);
             this._playTone(1720, 1680, 0.06, 'sine', 0.045, 0.015);

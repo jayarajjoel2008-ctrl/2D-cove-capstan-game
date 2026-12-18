@@ -232,6 +232,79 @@
       }
     }
 
+    /**
+     * Emits procedural water splash jets, buoyant foam plumes, and surface shock
+     * ripples when a heavy barge hull slams against a ledge dock during squalls.
+     */
+    emitBargeDockSplash(x, y, intensity = 0.85, side = 'stern', isMoon = false) {
+      const amt = Math.max(0.35, Math.min(1, intensity));
+      const waterLineY = y + 4;
+      const sprayDir = side === 'bow' ? -1 : 1;
+
+      const dropCount = 14 + Math.round(amt * 14);
+      for (let i = 0; i < dropCount; i++) {
+        const spreadAngle = -Math.PI * 0.5 + sprayDir * (0.28 + (Math.random() - 0.35) * 0.65);
+        const speed = (180 + amt * 220) * (0.65 + Math.random() * 0.55);
+        const isBrightDrop = Math.random() < 0.45;
+        const dropColor = isMoon
+          ? isBrightDrop
+            ? '#E6FBFF'
+            : '#8BE8F9'
+          : isBrightDrop
+            ? '#FFFFFF'
+            : '#CDEFF5';
+
+        this.spawn(
+          'splash_drop',
+          x + (Math.random() - 0.5) * 18,
+          waterLineY - Math.random() * 6,
+          Math.cos(spreadAngle) * speed,
+          Math.sin(spreadAngle) * speed,
+          0.38 + amt * 0.28 + Math.random() * 0.14,
+          2.2 + amt * 2.1 + Math.random() * 1.1,
+          dropColor,
+          580,
+          1.1,
+          0
+        );
+      }
+
+      const foamCount = 6 + Math.round(amt * 6);
+      const foamCol = isMoon ? 'rgba(176, 234, 248, 0.82)' : 'rgba(238, 252, 252, 0.88)';
+      for (let i = 0; i < foamCount; i++) {
+        this.spawn(
+          'shore_foam',
+          x + (Math.random() - 0.5) * 24,
+          waterLineY - Math.random() * 4,
+          sprayDir * (35 + Math.random() * 85) + (Math.random() - 0.5) * 40,
+          -(45 + amt * 95 + Math.random() * 40),
+          0.42 + amt * 0.24 + Math.random() * 0.14,
+          3.2 + amt * 3.0,
+          foamCol,
+          240,
+          2.4,
+          6
+        );
+      }
+
+      const rippleCol = isMoon ? 'rgba(162, 236, 250, 0.86)' : 'rgba(244, 254, 255, 0.9)';
+      for (let r = 0; r < 3; r++) {
+        this.spawn(
+          'foam_ripple',
+          x + sprayDir * (r * 8),
+          waterLineY + 3,
+          sprayDir * (14 + r * 10),
+          0,
+          0.48 + r * 0.18 + amt * 0.15,
+          7 + r * 4,
+          rippleCol,
+          0,
+          1.8,
+          34 + r * 10
+        );
+      }
+    }
+
     emitForEvents(events) {
       for (const ev of events) {
         switch (ev.type) {
@@ -283,6 +356,15 @@
           }
           case 'eddy_hit':
             this._burst('eddy', ev.x, ev.y, 20, 220, -150, 0.55, 4.5, '#7de1f2', 320);
+            break;
+          case 'barge_dock_slam':
+            this.emitBargeDockSplash(
+              ev.x,
+              ev.y,
+              ev.intensity ?? 0.85,
+              ev.side || 'stern',
+              Boolean(ev.isMoon)
+            );
             break;
           case 'chain_strain_alarm':
             this._burst('spark', ev.x, ev.y, 10, 190, -110, 0.36, 3.4, '#ff6854', 360);
@@ -413,6 +495,15 @@
           ctx.beginPath();
           ctx.ellipse(p.x, p.y, p.size * 1.4, p.size * 0.75, 0, 0, Math.PI * 2);
           ctx.fill();
+        } else if (p.kind === 'splash_drop') {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(Math.atan2(p.vy, p.vx));
+          ctx.globalAlpha = Math.min(1, lifeRatio * 1.05);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size * 1.8, Math.max(1.2, p.size * 0.62), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         } else if (p.kind === 'spark' || p.kind === 'confetti') {
           ctx.globalAlpha = lifeRatio;
           ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size * 1.3);

@@ -127,6 +127,7 @@
         windTilt: -0.26,
         flashAlpha: 0,
         nextFlashTimer: 3.8,
+        peakTransitionTimer: 0,
       },
       chainsWrappedCount: 0,
       hitstopTimer: 0,
@@ -137,6 +138,7 @@
       pressureWarnCooldown: 0,
       ventBurstCooldown: 0,
       chainAlarmCooldown: 0,
+      dockSlamCooldown: 0,
       stats: {
         redlineDuration: 0,
         cautionDuration: 0,
@@ -270,12 +272,14 @@
     if (!w) return;
     w.timer -= dt;
     w.flashAlpha = Math.max(0, w.flashAlpha - dt * 2.4);
+    w.peakTransitionTimer = Math.max(0, (w.peakTransitionTimer || 0) - dt);
 
     if (w.timer <= 0) {
       if (w.phase === 'clear') {
         w.phase = 'squall_in';
         w.phaseDuration = 3.2;
         w.timer = 3.2;
+        w.peakTransitionTimer = 2.8;
         if (Array.isArray(events) && state.outcome === 'none') {
           events.push({
             type: 'weather_squall_transition',
@@ -290,6 +294,7 @@
         w.phaseDuration = 8.5;
         w.timer = 8.5;
         w.nextFlashTimer = 1.6;
+        w.peakTransitionTimer = 4.2;
         if (Array.isArray(events) && state.outcome === 'none') {
           events.push({
             type: 'weather_squall_transition',
@@ -303,6 +308,7 @@
         w.phase = 'squall_out';
         w.phaseDuration = 3.4;
         w.timer = 3.4;
+        w.peakTransitionTimer = 2.4;
         if (Array.isArray(events) && state.outcome === 'none') {
           events.push({
             type: 'weather_squall_transition',
@@ -316,6 +322,7 @@
         w.phase = 'clear';
         w.phaseDuration = 8.5;
         w.timer = 8.5;
+        w.peakTransitionTimer = 0;
       }
     }
 
@@ -342,6 +349,80 @@
 
     w.intensity += (targetIntensity - w.intensity) * Math.min(1, dt * 3.5);
     w.windTilt = -0.25 - w.intensity * 0.09 - Math.sin(state.elapsedTime * 0.9) * 0.04;
+  }
+
+  function isPeakSquallTransition(state) {
+    const w = state.weather;
+    if (!w) return false;
+    return (
+      (w.peakTransitionTimer || 0) > 0 ||
+      (w.phase === 'squall_in' && w.intensity >= 0.45) ||
+      (w.phase === 'rain' && w.intensity >= 0.7) ||
+      (w.phase === 'squall_out' && w.intensity >= 0.55)
+    );
+  }
+
+  function detectBargeDockSlam(state, prevProgress, prevBobOffset, dt, events) {
+    if ((state.dockSlamCooldown || 0) > 0) return;
+    if (!isPeakSquallTransition(state)) return;
+
+    const lvl = state.level;
+    const barge = state.barge;
+    const safeDt = Math.max(0.001, dt);
+    const bobSpeed = Math.abs((barge.bobOffset || 0) - prevBobOffset) / safeDt;
+    const vel = barge.haulVelocity || 0;
+    const weatherAmt = state.weather ? state.weather.intensity || 0.6 : 0.6;
+    const sternX = barge.x - 66;
+    const bowX = barge.x + 66;
+
+    let impact = null;
+
+    // 1. Stern slamming against west pier / seawall terminus
+    const sternEdgeDrop = prevProgress > 0 && barge.progress === 0 && (prevProgress - barge.progress) / safeDt >= 1.4;
+    if (barge.progress <= 1.8 && (sternEdgeDrop || (vel <= -2.2 && Math.abs(barge.bobOffset) >= 2.8))) {
+      impact = { x: sternX, side: 'stern' };
+    }
+
+    // 2. Bow slamming into east harbor mooring dock
+    if (!impact && barge.progress >= 96.5 && (vel >= 3.2 || barge.progress >= 100 || Math.abs(barge.bobOffset) >= 3.2)) {
+      impact = { x: Math.min(lvl.bargeTargetX + 80, bowX), side: 'bow' };
+    }
+
+    // 3. Storm heave slam near coastal pier ledge docks
+    if (!impact && Array.isArray(lvl.platforms) && (Math.abs(barge.bobOffset) >= 3.5 || bobSpeed >= 15 || Math.abs(vel) >= 3.2)) {
+      for (const plat of lvl.platforms) {
+        if (plat.kind !== 'pier' || plat.y < lvl.waterLevelY - 135) continue;
+        const dockEdges = [plat.x, plat.x + plat.width];
+        for (const edgeX of dockEdges) {
+          if (Math.abs(bowX - edgeX) <= 44) {
+            impact = { x: (bowX + edgeX) * 0.5, side: 'bow' };
+            break;
+          }
+          if (Math.abs(sternX - edgeX) <= 44) {
+            impact = { x: (sternX + edgeX) * 0.5, side: 'stern' };
+            break;
+          }
+        }
+        if (impact) break;
+      }
+    }
+
+    if (!impact) return;
+
+    state.dockSlamCooldown = 0.55;
+    const slamIntensity = Math.max(
+      0.45,
+      Math.min(1, 0.42 + weatherAmt * 0.38 + Math.min(0.24, Math.abs(vel) / 22))
+    );
+    state.cameraTrauma = Math.min(1, state.cameraTrauma + 0.14 * slamIntensity);
+    events.push({
+      type: 'barge_dock_slam',
+      x: Math.round(impact.x),
+      y: lvl.waterLevelY + 6,
+      side: impact.side,
+      intensity: Number(slamIntensity.toFixed(2)),
+      isMoon: lvl.theme === 'moontide_basin',
+    });
   }
 
   function updateEddies(state, dt, events) {
@@ -507,6 +588,7 @@
     state.pressureWarnCooldown = Math.max(0, state.pressureWarnCooldown - dt);
     state.ventBurstCooldown = Math.max(0, state.ventBurstCooldown - dt);
     state.chainAlarmCooldown = Math.max(0, state.chainAlarmCooldown - dt);
+    state.dockSlamCooldown = Math.max(0, (state.dockSlamCooldown || 0) - dt);
 
     for (const cap of state.capstans) {
       cap.ratchetPulse = Math.max(0, cap.ratchetPulse - dt * 4.5);
@@ -678,6 +760,8 @@
     updateWeatherCycle(state, dt, events);
     updateEddies(state, dt, events);
 
+    const prevBargeProgress = state.barge.progress;
+    const prevBargeBob = state.barge.bobOffset || 0;
     const activeNearby = findNearbyCapstan(state);
     const wantsVent = input.ventHeld || pointerVenting;
     const wantsRatchet =
@@ -834,6 +918,8 @@
     state.barge.tiltAngle =
       Math.cos(state.elapsedTime * 1.9) * (0.025 + state.currentStrength * 0.03) +
       (hauledThisFrame ? -0.025 : state.currentPhase === 'surge' ? 0.035 : 0);
+
+    detectBargeDockSlam(state, prevBargeProgress, prevBargeBob, dt, events);
 
     if (state.pressure >= 82) {
       state.stats.inRedlineCrisis = true;
